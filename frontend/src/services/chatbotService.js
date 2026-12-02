@@ -86,11 +86,13 @@ export async function sendChatbotMessage({ message, history = [], context = {} }
 
   const payload = await readResponsePayload(response);
   if (!response.ok) {
+    const serverReason = payload?.reply ? String(payload.reply).trim() : "";
     const error = new Error(
+      serverReason ||
       normalizeResponseMessage(payload, "Assistant is temporarily busy. Please try again shortly.")
     );
     error.status = response.status;
-    error.code = payload?.code || "";
+    error.code = payload?.errorCode || payload?.code || "";
     throw error;
   }
 
