@@ -51,6 +51,11 @@ services:
 
       Notifications__TicketEmailUrl: ${TICKET_EMAIL_URL:-}
 
+      Chatbot__Enabled: ${CHATBOT_ENABLED:-true}
+      Chatbot__Model: ${CHATBOT_MODEL:-gemini-3.5-flash-lite}
+      Chatbot__FallbackModel: ${CHATBOT_FALLBACK_MODEL:-gemini-flash-lite-latest}
+      Chatbot__ApiKey: ${CHATBOT_API_KEY:-}
+
 
     expose:
       - "8080"

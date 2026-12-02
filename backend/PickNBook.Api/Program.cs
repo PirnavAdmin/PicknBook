@@ -11,6 +11,8 @@ using PickNBook.Api.Services.Interfaces;
 using PickNBook.Api.Services.Implementations;
 using System.Text;
 using Serilog;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -72,6 +74,44 @@ builder.Services.Configure<CashfreeSettings>(
 
 builder.Services.Configure<PickNBook.Api.Models.Config.PayloadLoggingOptions>(
     builder.Configuration.GetSection(PickNBook.Api.Models.Config.PayloadLoggingOptions.SectionName));
+
+builder.Services.Configure<PickNBook.Api.Models.Config.ChatbotSettings>(
+    builder.Configuration.GetSection(PickNBook.Api.Models.Config.ChatbotSettings.SectionName));
+builder.Services.AddSingleton<IChatbotKnowledgeProvider, ChatbotKnowledgeProvider>();
+builder.Services.AddHttpClient<IChatbotService, ChatbotService>();
+
+var chatbotPerMinute = Math.Clamp(builder.Configuration.GetValue<int>("Chatbot:RateLimitPerMinute", 12), 3, 120);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsync(
+            "{\"success\":false,\"code\":\"CHATBOT_RATE_LIMIT\",\"message\":\"You have sent too many chat messages. Please wait a moment and try again.\"}",
+            token);
+    };
+    options.AddPolicy("ChatbotPolicy", httpContext =>
+    {
+        var userId = httpContext.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                     ?? httpContext.User?.FindFirst("sub")?.Value;
+        var guestId = httpContext.Request.Headers["X-Guest-Id"].FirstOrDefault();
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"user:{userId}"
+            : (!string.IsNullOrWhiteSpace(guestId) ? $"guest:{guestId}" : $"ip:{ip}");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = chatbotPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+});
 
 builder.Services.AddHttpClient<ICashfreeService, CashfreeService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
@@ -487,6 +527,7 @@ app.UseMiddleware<AccountSessionStatusMiddleware>();
 app.UseMiddleware<CentralSecurityMiddleware>();
 
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 

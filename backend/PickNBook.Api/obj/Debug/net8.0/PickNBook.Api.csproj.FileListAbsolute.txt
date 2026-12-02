@@ -2121,3 +2121,4 @@ C:\Users\ADMIN\Desktop\Cloud\PicknBook\backend\PickNBook.Api\obj\Debug\net8.0\st
 C:\Users\ADMIN\Desktop\Cloud\PicknBook\backend\PickNBook.Api\obj\Debug\net8.0\staticwebassets\msbuild.buildMultiTargeting.PickNBook.Api.props
 C:\Users\ADMIN\Desktop\Cloud\PicknBook\backend\PickNBook.Api\obj\Debug\net8.0\staticwebassets\msbuild.buildTransitive.PickNBook.Api.props
 C:\Users\ADMIN\Desktop\Cloud\PicknBook\backend\PickNBook.Api\obj\Debug\net8.0\staticwebassets.pack.json
+C:\Users\ADMIN\Desktop\Cloud\PicknBook\backend\PickNBook.Api\bin\Debug\net8.0\Data\chatbot_kb.json

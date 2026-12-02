@@ -1,5 +1,6 @@
 /* eslint-disable */
 import React, { useState, useEffect, useContext } from "react";
+import { useLocation } from "react-router-dom";
 import { UserContext } from "../../contexts/UserContext";
 import { submitContactQuery } from "../../services/queryService";
 import {
@@ -21,6 +22,7 @@ import contactBanner from "../../assets/images/contact_hero_image.png";
 import journeyIllustration from "../../assets/images/contact_hero_image.png";
 
 export default function ContactUsPage() {
+  const location = useLocation();
   const { userData } = useContext(UserContext);
   const [formData, setFormData] = useState({
     name: "",
@@ -29,6 +31,17 @@ export default function ContactUsPage() {
     subject: "",
     message: "",
   });
+
+  useEffect(() => {
+    const prefill = location.state?.supportPrefill;
+    if (prefill && typeof prefill === "object") {
+      setFormData((prev) => ({
+        ...prev,
+        subject: prev.subject || String(prefill.subject || ""),
+        message: prev.message || String(prefill.message || ""),
+      }));
+    }
+  }, [location.state]);
 
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
