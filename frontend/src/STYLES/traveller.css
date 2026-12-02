@@ -202,6 +202,39 @@
   grid-template-columns: minmax(0, 0.65fr) minmax(0, 2fr) minmax(0, 0.65fr) minmax(0, 1fr);
 }
 
+.traveller-container .traveler-optional-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.traveller-container .traveler-phone-group {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.traveller-container .traveler-country-code-select {
+  width: 118px;
+  flex: 0 0 118px;
+  padding: 0 10px;
+}
+
+.traveller-container .traveler-mobile-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.traveller-container .traveler-phone-group--compact .traveler-country-code-select {
+  width: 78px;
+  flex: 0 0 78px;
+  padding: 0 6px;
+}
+
+.traveller-container .traveler-table-edit-cell {
+  min-width: 140px;
+  text-align: left;
+}
+
 .traveller-container .traveler-entry + .traveler-entry {
   margin-top: 24px;
   padding-top: 20px;
@@ -374,7 +407,7 @@
 
 .traveller-container .traveler-table {
   width: 100%;
-  min-width: 750px;
+  min-width: 980px;
   border-collapse: collapse;
 }
 
@@ -609,7 +642,9 @@
   }
 
   .traveller-container .grid-3,
-  .traveller-container .traveler-form-grid {
+  .traveller-container .traveler-form-grid,
+  .traveller-container .traveler-batch-grid,
+  .traveller-container .traveler-optional-grid {
     grid-template-columns: 1fr;
   }
 

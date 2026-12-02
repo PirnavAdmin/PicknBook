@@ -1,9 +1,25 @@
-﻿import React, { useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { FiArrowLeft, FiPlus, FiTrash2 } from "react-icons/fi";
-import { getTravelerCreationErrors, toNewTravelerData, validateNewTraveler } from "../../utils/travelerCreation";
+import {
+  COUNTRY_CALLING_CODES,
+  getTravelerCreationErrors,
+  toNewTravelerData,
+  validateNewTraveler,
+} from "../../utils/travelerCreation";
 import "../../STYLES/traveller.css";
 
-const emptyTraveler = (id) => ({ id, title: "", fullName: "", age: "", gender: "" });
+const emptyTraveler = (id) => ({
+  id,
+  title: "",
+  fullName: "",
+  age: "",
+  gender: "",
+  email: "",
+  countryCode: "+91",
+  mobile: "",
+  passportNo: "",
+  passportExpiryDate: "",
+});
 
 const AddTravelerForm = ({ onBack, onSubmit }) => {
   const [travelers, setTravelers] = useState([emptyTraveler(0)]);
@@ -15,8 +31,19 @@ const AddTravelerForm = ({ onBack, onSubmit }) => {
 
   const handleChange = (id, event) => {
     const { name, value } = event.target;
-    setTravelers((prev) => prev.map((traveler) => traveler.id === id ? { ...traveler, [name]: value } : traveler));
-    setErrors((prev) => ({ ...prev, [id]: { ...prev[id], [name]: undefined } }));
+    const nextValue = name === "passportNo" ? value.toUpperCase() : value;
+    setTravelers((prev) =>
+      prev.map((traveler) =>
+        traveler.id === id ? { ...traveler, [name]: nextValue } : traveler
+      )
+    );
+    setErrors((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id],
+        [name === "countryCode" ? "mobile" : name]: undefined,
+      },
+    }));
     setSubmitError("");
   };
   const addTraveler = () => {
@@ -101,6 +128,90 @@ const AddTravelerForm = ({ onBack, onSubmit }) => {
                     <option value="">Select Gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
                   </select>
                   {fields.gender && <p id={`${fieldId("gender")}-error`} className="error-text">{fields.gender}</p>}
+                </div>
+              </div>
+              <div className="traveler-form-grid traveler-optional-grid">
+                <div className="form-field-wrap">
+                  <label htmlFor={fieldId("email")}>Email Address</label>
+                  <input
+                    id={fieldId("email")}
+                    name="email"
+                    type="email"
+                    placeholder="Email Address (Optional)"
+                    value={traveler.email}
+                    disabled={isSaving}
+                    onChange={(event) => handleChange(traveler.id, event)}
+                    className="input-field"
+                    aria-invalid={Boolean(fields.email)}
+                    aria-describedby={fields.email ? `${fieldId("email")}-error` : undefined}
+                  />
+                  {fields.email && <p id={`${fieldId("email")}-error`} className="error-text">{fields.email}</p>}
+                </div>
+                <div className="form-field-wrap">
+                  <label htmlFor={fieldId("mobile")}>Mobile Number</label>
+                  <div className="traveler-phone-group">
+                    <select
+                      id={fieldId("countryCode")}
+                      name="countryCode"
+                      aria-label="Country Code"
+                      value={traveler.countryCode}
+                      disabled={isSaving}
+                      onChange={(event) => handleChange(traveler.id, event)}
+                      className="input-field traveler-country-code-select"
+                    >
+                      {COUNTRY_CALLING_CODES.map((entry) => (
+                        <option key={entry.code} value={entry.code}>
+                          {entry.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      id={fieldId("mobile")}
+                      name="mobile"
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="Mobile Number (Optional)"
+                      value={traveler.mobile}
+                      disabled={isSaving}
+                      onChange={(event) => handleChange(traveler.id, event)}
+                      className="input-field traveler-mobile-input"
+                      aria-invalid={Boolean(fields.mobile)}
+                      aria-describedby={fields.mobile ? `${fieldId("mobile")}-error` : undefined}
+                    />
+                  </div>
+                  {fields.mobile && <p id={`${fieldId("mobile")}-error`} className="error-text">{fields.mobile}</p>}
+                </div>
+                <div className="form-field-wrap">
+                  <label htmlFor={fieldId("passportNo")}>Passport Number</label>
+                  <input
+                    id={fieldId("passportNo")}
+                    name="passportNo"
+                    type="text"
+                    maxLength={20}
+                    placeholder="Passport Number (Optional)"
+                    value={traveler.passportNo}
+                    disabled={isSaving}
+                    onChange={(event) => handleChange(traveler.id, event)}
+                    className="input-field"
+                    aria-invalid={Boolean(fields.passportNo)}
+                    aria-describedby={fields.passportNo ? `${fieldId("passportNo")}-error` : undefined}
+                  />
+                  {fields.passportNo && <p id={`${fieldId("passportNo")}-error`} className="error-text">{fields.passportNo}</p>}
+                </div>
+                <div className="form-field-wrap">
+                  <label htmlFor={fieldId("passportExpiryDate")}>Passport Expiry Date</label>
+                  <input
+                    id={fieldId("passportExpiryDate")}
+                    name="passportExpiryDate"
+                    type="date"
+                    value={traveler.passportExpiryDate}
+                    disabled={isSaving}
+                    onChange={(event) => handleChange(traveler.id, event)}
+                    className="input-field"
+                    aria-invalid={Boolean(fields.passportExpiryDate)}
+                    aria-describedby={fields.passportExpiryDate ? `${fieldId("passportExpiryDate")}-error` : undefined}
+                  />
+                  {fields.passportExpiryDate && <p id={`${fieldId("passportExpiryDate")}-error`} className="error-text">{fields.passportExpiryDate}</p>}
                 </div>
               </div>
               {fields.form && <p className="error-text" role="alert">{fields.form}</p>}

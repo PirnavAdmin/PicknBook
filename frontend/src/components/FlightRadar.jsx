@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import precomputedMapData from '../data/precomputedWorldMap.json';
 import indiaStatesMapData from '../data/indiaStatesMap.json';
 import { lookupAirport, isDomestic as checkIsDomestic } from '../utils/flightAirports';
-import pickNBookLogo from '../assets/images/brand/pick-n-book-logo.png';
+import pickNBookLogo from '../assets/images/brand/pick-n-book-logo-transparent.png';
 import '../STYLES/FlightRadar.css';
 
 /**

@@ -7,6 +7,7 @@ import {
 } from "./apiClient";
 import { getAuthToken, getAuthUserId } from "./authSession";
 import { toDdMmYyyy, toYyyyMmDd } from "../utils/apiDateFormat";
+import { combinePhoneNumber } from "../utils/travelerCreation";
 
 const TRAVELERS_ROOT = "/api/travelers";
 
@@ -92,6 +93,14 @@ export function normalizeTraveler(record) {
   const lastName = record?.lastName || record?.LastName || parsedName.lastName;
   const dob = record?.dob || record?.Dob || "";
 
+  const rawPhone = record?.mobile || record?.phone || record?.phoneNo || record?.PhoneNo || "";
+  const rawPassportExpiry =
+    record?.passportExpiryDate ||
+    record?.PassportExpiryDate ||
+    record?.passportExpiry ||
+    record?.PassportExpiry ||
+    "";
+
   return {
     id: record?.id || record?.Id,
     type: record?.type || record?.Type || "Adult",
@@ -106,9 +115,11 @@ export function normalizeTraveler(record) {
     dob,
     dobInput: toYyyyMmDd(dob),
     email: record?.email || record?.Email || "",
-    mobile: record?.mobile || record?.phone || record?.phoneNo || record?.PhoneNo || "",
-    phone: record?.phone || record?.phoneNo || record?.PhoneNo || record?.mobile || "",
+    mobile: rawPhone,
+    phone: rawPhone,
+    phoneNo: rawPhone,
     passportNo: record?.passportNo || record?.PassportNo || "",
+    passportExpiryDate: toYyyyMmDd(rawPassportExpiry),
     country: record?.country || record?.Country || "India",
     age: record?.age || calculateAge(dob),
   };
@@ -119,6 +130,17 @@ export function buildTravelerPayload(traveler) {
   const title = traveler?.title || parsedName.title || "Mr";
   const firstName = traveler?.firstName || parsedName.firstName;
   const lastName = traveler?.lastName || parsedName.lastName;
+  const email = String(traveler?.email || "").trim();
+  const rawPhone =
+    traveler?.phoneNo ||
+    traveler?.phone ||
+    combinePhoneNumber(traveler?.countryCode, traveler?.mobile) ||
+    "";
+  const phoneNo = String(rawPhone || "").trim();
+  const passportNo = String(traveler?.passportNo || "").trim().toUpperCase();
+  const passportExpiryDate = toYyyyMmDd(
+    traveler?.passportExpiryDate || traveler?.passportExpiry || ""
+  );
 
   return {
     type: traveler?.type || "Adult",
@@ -127,9 +149,10 @@ export function buildTravelerPayload(traveler) {
     lastName,
     gender: traveler?.gender || "Male",
     dob: toDdMmYyyy(traveler?.dob || traveler?.dobInput),
-    email: traveler?.email || "",
-    phoneNo: traveler?.phoneNo || traveler?.phone || traveler?.mobile || "",
-    passportNo: traveler?.passportNo || "",
+    email: email || null,
+    phoneNo: phoneNo || null,
+    passportNo: passportNo || null,
+    passportExpiryDate: passportExpiryDate || null,
     country: traveler?.country || "India",
     age: traveler?.age ? Number(traveler.age) : 1,
   };
@@ -157,13 +180,16 @@ export async function listTravelers(params = {}) {
 }
 
 export async function createTraveler(traveler) {
+  const bodyPayload = Array.isArray(traveler)
+    ? traveler.map(buildTravelerPayload)
+    : buildTravelerPayload(traveler);
   const payload = await requestJson(TRAVELERS_ROOT, {
     method: "POST",
     requireUserId: true,
-    body: JSON.stringify(buildTravelerPayload(traveler)),
+    body: JSON.stringify(bodyPayload),
   });
 
-  return normalizeTraveler(payload);
+  return Array.isArray(payload) ? payload.map(normalizeTraveler) : normalizeTraveler(payload);
 }
 
 export async function updateTraveler(travelerId, traveler) {

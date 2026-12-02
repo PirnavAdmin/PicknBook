@@ -877,6 +877,7 @@ namespace PickNBook.Api.Data
                 entity.Property(x => x.Email).HasMaxLength(150).IsRequired();
                 entity.Property(x => x.PhoneNo).HasMaxLength(30).IsRequired();
                 entity.Property(x => x.PassportNo).HasMaxLength(40);
+                entity.Property(x => x.PassportExpiryDate).HasColumnType("datetime(6)");
                 entity.Property(x => x.Country).HasMaxLength(80).IsRequired();
                 entity.HasIndex(x => x.UserId);
                 entity.HasIndex(x => x.PhoneNo);

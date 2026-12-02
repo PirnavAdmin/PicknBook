@@ -1,4 +1,5 @@
 import { CityAirportDisplay } from "../../components/flights";
+import { formatTerminal, formatTerminalChange } from "../../utils/flightSegmentUtils";
 function safeFindFlight(leg, id) {
   if (Array.isArray(leg)) {
     return (id ? leg.find((f) => f && f.id === id) : null) || leg[0] || null;
@@ -766,10 +767,8 @@ function getDisplaySegmentsForFlight(flight, quoteData, tripType, twoWayActiveTa
     if (idx < rawSegs.length - 1 && arrTime && rawSegs[idx + 1]) {
       const nextSeg = rawSegs[idx + 1];
       const nextDep = nextSeg.DepTime || nextSeg.DepartureTime || nextSeg.depTime || nextSeg.departureTime;
-      const nextOriginTerminal = nextSeg.Origin?.Terminal || nextSeg.Origin?.Airport?.Terminal || nextSeg.FromTerminal || "";
-      if (destTerminal && nextOriginTerminal && String(destTerminal).trim().toLowerCase() !== String(nextOriginTerminal).trim().toLowerCase()) {
-        terminalChange = `Terminal Change: T${String(destTerminal).replace(/^T/i, "")} → T${String(nextOriginTerminal).replace(/^T/i, "")}`;
-      }
+      const nextOriginTerminal = nextSeg.Origin?.Terminal || nextSeg.Origin?.Airport?.Terminal || nextSeg.FromTerminal || nextSeg.fromTerminal || "";
+      terminalChange = formatTerminalChange(destTerminal, nextOriginTerminal);
 
       if (s.GroundTime) {
         const gt = Number(s.GroundTime);
@@ -3778,6 +3777,8 @@ export default function FlightSearchResults() {
                                     const arrTimeParts = formatTimeParts(seg.arrTime);
                                     const depDateFormatted = formatSegmentDate(seg.depTime, flight.departureDate);
                                     const arrDateFormatted = formatSegmentDate(seg.arrTime, flight.arrivalDate || flight.departureDate);
+                                    const originTerminalDisplay = formatTerminal(seg.originTerminal);
+                                    const destTerminalDisplay = formatTerminal(seg.destTerminal);
 
                                     return (
                                       <React.Fragment key={`seg-frag-${sIdx}`}>
@@ -3833,9 +3834,9 @@ export default function FlightSearchResults() {
                                                 <span>{depDateFormatted}</span>
                                               </div>
                                               <div className="fcd-seg-airport-fullname">{seg.originAirportName}</div>
-                                              {seg.originTerminal && (
+                                              {originTerminalDisplay && (
                                                 <div className="fcd-seg-terminal-badge">
-                                                  Terminal {String(seg.originTerminal).replace(/^T/i, "")}
+                                                  {originTerminalDisplay}
                                                 </div>
                                               )}
                                             </div>
@@ -3875,9 +3876,9 @@ export default function FlightSearchResults() {
                                                 <span>{arrDateFormatted}</span>
                                               </div>
                                               <div className="fcd-seg-airport-fullname">{seg.destAirportName}</div>
-                                              {seg.destTerminal && (
+                                              {destTerminalDisplay && (
                                                 <div className="fcd-seg-terminal-badge">
-                                                  Terminal {String(seg.destTerminal).replace(/^T/i, "")}
+                                                  {destTerminalDisplay}
                                                 </div>
                                               )}
                                             </div>

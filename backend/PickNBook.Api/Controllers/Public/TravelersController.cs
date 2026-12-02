@@ -177,7 +177,8 @@ namespace PickNBook.Api.Controllers
                     req,
                     out var normalizedType,
                     out var normalizedTitle,
-                    out var normalizedGender);
+                    out var normalizedGender,
+                    out var parsedPassportExpiryDate);
 
                 if (validationError is not null)
                 {
@@ -197,6 +198,7 @@ namespace PickNBook.Api.Controllers
                     Email = (req.Email ?? string.Empty).Trim(),
                     PhoneNo = (req.PhoneNo ?? string.Empty).Trim(),
                     PassportNo = string.IsNullOrWhiteSpace(req.PassportNo) ? null : req.PassportNo.Trim().ToUpperInvariant(),
+                    PassportExpiryDate = parsedPassportExpiryDate,
                     Country = (req.Country ?? string.Empty).Trim(),
                     CreatedAtUtc = utcNow,
                     UpdatedAtUtc = utcNow
@@ -290,7 +292,8 @@ namespace PickNBook.Api.Controllers
                     item,
                     out var normalizedType,
                     out var normalizedTitle,
-                    out var normalizedGender);
+                    out var normalizedGender,
+                    out var parsedPassportExpiryDate);
 
                 if (validationError is not null)
                 {
@@ -307,6 +310,7 @@ namespace PickNBook.Api.Controllers
                 traveler.Email = (item.Email ?? string.Empty).Trim();
                 traveler.PhoneNo = (item.PhoneNo ?? string.Empty).Trim();
                 traveler.PassportNo = string.IsNullOrWhiteSpace(item.PassportNo) ? null : item.PassportNo.Trim().ToUpperInvariant();
+                traveler.PassportExpiryDate = parsedPassportExpiryDate;
                 traveler.Country = (item.Country ?? string.Empty).Trim();
                 traveler.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -406,6 +410,7 @@ namespace PickNBook.Api.Controllers
                 Email = traveler.Email,
                 PhoneNo = traveler.PhoneNo,
                 PassportNo = traveler.PassportNo,
+                PassportExpiryDate = traveler.PassportExpiryDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 Country = traveler.Country,
                 CreatedAtUtc = traveler.CreatedAtUtc,
                 UpdatedAtUtc = traveler.UpdatedAtUtc
@@ -417,8 +422,10 @@ namespace PickNBook.Api.Controllers
             UpsertTravelerRequestDto request,
             out string? normalizedType,
             out string? normalizedTitle,
-            out string? normalizedGender)
+            out string? normalizedGender,
+            out DateTime? parsedPassportExpiryDate)
         {
+            parsedPassportExpiryDate = null;
             normalizedTitle = ResolveAllowedValue(request.Title, AllowedTitles);
             normalizedGender = ResolveAllowedValue(request.Gender, AllowedGenders);
 
@@ -543,7 +550,7 @@ namespace PickNBook.Api.Controllers
                     return "Phone number cannot exceed 30 characters.";
                 }
 
-                var cleanPhone = Regex.Replace(rawPhone, @"[\s\-]", string.Empty);
+                var cleanPhone = Regex.Replace(rawPhone, @"[\s\-()]", string.Empty);
                 if (!PhoneRegex.IsMatch(cleanPhone))
                 {
                     return "Invalid phone number format (7 to 15 digits with optional country code).";
@@ -563,6 +570,25 @@ namespace PickNBook.Api.Controllers
                 {
                     return "Passport number must be 6 to 20 alphanumeric characters.";
                 }
+            }
+
+            // 11. Optional PassportExpiryDate (validated only when provided)
+            if (!string.IsNullOrWhiteSpace(request.PassportExpiryDate))
+            {
+                var rawExpiry = request.PassportExpiryDate.Trim();
+                string[] formats = ["yyyy-MM-dd", "dd-MM-yyyy", "dd/MM/yyyy", "MM/dd/yyyy"];
+                if (!DateTime.TryParseExact(rawExpiry, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiryDate) &&
+                    !DateTime.TryParse(rawExpiry, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out expiryDate))
+                {
+                    return "Invalid passport expiry date.";
+                }
+
+                if (expiryDate.Year < 1900 || expiryDate.Year > 2100)
+                {
+                    return "Invalid passport expiry date.";
+                }
+
+                parsedPassportExpiryDate = DateTime.SpecifyKind(expiryDate.Date, DateTimeKind.Utc);
             }
 
             return null;

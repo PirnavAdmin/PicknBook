@@ -11,6 +11,7 @@ public class UpsertTravelerRequestDto
     public string? Email { get; set; }
     public string? PhoneNo { get; set; }
     public string? PassportNo { get; set; }
+    public string? PassportExpiryDate { get; set; }
     public string? Country { get; set; }
 }
 
@@ -33,6 +34,7 @@ public class TravelerResponseDto
     public string Email { get; set; } = string.Empty;
     public string PhoneNo { get; set; } = string.Empty;
     public string? PassportNo { get; set; }
+    public string? PassportExpiryDate { get; set; }
     public string Country { get; set; } = string.Empty;
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }

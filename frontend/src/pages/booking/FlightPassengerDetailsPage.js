@@ -19,6 +19,7 @@ import { formatFlightTime, formatFlightDate, formatFlightDateLong } from "../../
 import FlightStepperHeader from "../../components/booking/FlightStepperHeader";
 import StructuredFareRules from "../../components/StructuredFareRules";
 import { CityAirportDisplay } from "../../components/flights";
+import { formatTerminal } from "../../utils/flightSegmentUtils";
 
 function formatTimeParts(timeVal) {
   if (!timeVal) return { time: "--:--", ampm: "" };
@@ -186,13 +187,13 @@ function extractFlightSegments(flt, fareQuoteObj) {
     const originAirportCode = s.Origin?.AirportCode || s.Origin?.Airport?.AirportCode || s.FromAirportCode || s.fromAirportCode || s.sourceCode || "";
     const originAirportName = s.Origin?.AirportName || s.Origin?.Airport?.AirportName || s.FromAirportName || s.fromAirportName || "";
     const originCity = s.Origin?.CityName || s.Origin?.Airport?.CityName || s.FromCity || s.fromCity || "";
-    const originTerminal = s.Origin?.Terminal || s.Origin?.Airport?.Terminal || s.FromTerminal || "";
+    const originTerminal = s.Origin?.Terminal || s.Origin?.Airport?.Terminal || s.FromTerminal || s.fromTerminal || "";
     const depTime = s.DepTime || s.DepartureTime || s.depTime || s.departureTime || "";
 
     const destAirportCode = s.Destination?.AirportCode || s.Destination?.Airport?.AirportCode || s.ToAirportCode || s.toAirportCode || s.destinationCode || "";
     const destAirportName = s.Destination?.AirportName || s.Destination?.Airport?.AirportName || s.ToAirportName || s.toAirportName || "";
     const destCity = s.Destination?.CityName || s.Destination?.Airport?.CityName || s.ToCity || s.toCity || "";
-    const destTerminal = s.Destination?.Terminal || s.Destination?.Airport?.Terminal || s.ToTerminal || "";
+    const destTerminal = s.Destination?.Terminal || s.Destination?.Airport?.Terminal || s.ToTerminal || s.toTerminal || "";
     const arrTime = s.ArrTime || s.ArrivalTime || s.arrTime || s.arrivalTime || "";
 
     const airline = s.Airline?.AirlineName || s.airline?.airlineName || s.AirlineName || flt?.airlineName || flt?.airline || "";
@@ -266,12 +267,7 @@ function extractFlightSegments(flt, fareQuoteObj) {
 }
 
 function formatTerminalBadge(val) {
-  if (!val) return null;
-  const s = String(val).trim();
-  if (!s || s === "undefined" || s === "null" || s === "--" || s === "0") return null;
-  const cleaned = s.replace(/^Terminal\s*/i, "").replace(/^T-?/i, "").trim();
-  if (!cleaned) return null;
-  return `Terminal ${cleaned}`;
+  return formatTerminal(val);
 }
 
 function AirportNameWithTooltip({ name, align = "left" }) {

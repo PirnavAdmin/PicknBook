@@ -17,6 +17,7 @@ import BookingConfirmationPage from "./pages/booking/BookingConfirmationPage";
 
 import Topbar from "./components/layout/Topbar";
 import SiteFooter from "./components/layout/SiteFooter";
+import { shouldDisplayFooter } from "./utils/footerVisibility";
 import AuthPage from "./pages/auth/AuthPage";
 import HomePage from "./pages/public/HomePage";
 import PrintTicketPage from "./pages/public/PrintTicketPage";
@@ -192,18 +193,6 @@ const HIDE_TOPBAR_PATHS = new Set([
   "/forgot-password",
   "/reset-password",
   "/resetpassword",
-]);
-
-const FORCE_FOOTER_PATHS = new Set([
-  "/fetch-ticket",
-  "/web-checkin",
-]);
-
-const HIDE_FOOTER_PATHS = new Set([
-  "/bus/payment",
-  "/flight/payment",
-  "/hotel/payment",
-  "/payment/cashfree/return",
 ]);
 
 const LEGACY_REDIRECTS = [
@@ -447,11 +436,8 @@ function AppContent() {
     normalizedPath.startsWith("/ticket-confirmation");
   
   const shouldHideTopbar =
-    isAdminPath  || HIDE_TOPBAR_PATHS.has(normalizedPath);
-  const shouldShowFooter =
-    !isAdminPath &&
-        !HIDE_FOOTER_PATHS.has(normalizedPath) &&
-    (FORCE_FOOTER_PATHS.has(normalizedPath) || !HIDE_TOPBAR_PATHS.has(normalizedPath));
+    isAdminPath || HIDE_TOPBAR_PATHS.has(normalizedPath);
+  const shouldShowFooter = shouldDisplayFooter(location.pathname, location.search);
 
   return (
     <>

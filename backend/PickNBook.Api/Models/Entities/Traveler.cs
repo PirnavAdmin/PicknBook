@@ -1,4 +1,4 @@
-﻿namespace PickNBook.Api.Models
+namespace PickNBook.Api.Models
 {
     public class Traveler
     {
@@ -13,6 +13,7 @@
         public string Email { get; set; } = string.Empty;
         public string PhoneNo { get; set; } = string.Empty;
         public string? PassportNo { get; set; }
+        public DateTime? PassportExpiryDate { get; set; }
         public string Country { get; set; } = string.Empty;
         public DateTime CreatedAtUtc { get; set; }
         public DateTime UpdatedAtUtc { get; set; }
