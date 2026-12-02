@@ -28,8 +28,8 @@
 }
 
 .pnb-chat-panel {
-  width: min(390px, calc(100vw - 24px));
-  height: min(560px, calc(100vh - 90px));
+  width: min(420px, calc(100vw - 24px));
+  height: min(600px, calc(100vh - 84px));
   background: var(--theme-surface, #ffffff);
   border: 1px solid var(--theme-border, #e5e7eb);
   border-radius: 18px;
@@ -145,6 +145,27 @@
   line-height: 1.48;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.pnb-chat-line + .pnb-chat-line {
+  margin-top: 4px;
+}
+
+.pnb-chat-line-gap {
+  height: 6px;
+}
+
+.pnb-chat-bullet {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.pnb-chat-bullet-dot {
+  color: var(--theme-primary, #ff0000);
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .pnb-chat-msg.user .pnb-chat-bubble {

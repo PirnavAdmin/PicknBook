@@ -19,19 +19,53 @@ import {
 import "./TravelChatbotWidget.css";
 
 const DEFAULT_STARTER_PROMPTS = [
+  "Plan a 2-day Goa trip from Hyderabad",
+  "Bus vs flight from Hyderabad to Bengaluru?",
   "Find flights from Hyderabad to Goa tomorrow",
-  "Search buses from Hyderabad to Bengaluru",
   "How do cancellations and refunds work?",
-  "Where can I download my ticket?",
 ];
 
 const WELCOME_MESSAGE = {
   id: "welcome",
   role: "assistant",
-  text: "Hi! I'm your Pick&Book Travel Assistant. Ask me to search flights, buses, or hotels, explain cancellation and refund timelines, or help locate your ticket.",
+  text: "Hi! I'm your Pick&Book Travel Concierge. Ask me to plan a trip, compare flight vs bus options, search routes, or help with tickets and refunds.",
   actions: [],
   quickReplies: DEFAULT_STARTER_PROMPTS.slice(0, 3),
 };
+
+function renderInlineBold(line, keyPrefix) {
+  const parts = String(line || "").split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={`${keyPrefix}_b_${idx}`}>{part.slice(2, -2)}</strong>;
+    }
+    return <React.Fragment key={`${keyPrefix}_t_${idx}`}>{part}</React.Fragment>;
+  });
+}
+
+function renderFormattedText(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  return lines.map((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      return <div key={`sp_${idx}`} className="pnb-chat-line-gap" />;
+    }
+    const bulletMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (bulletMatch) {
+      return (
+        <div key={`bl_${idx}`} className="pnb-chat-bullet">
+          <span className="pnb-chat-bullet-dot">•</span>
+          <span>{renderInlineBold(bulletMatch[1], `bl_${idx}`)}</span>
+        </div>
+      );
+    }
+    return (
+      <div key={`ln_${idx}`} className="pnb-chat-line">
+        {renderInlineBold(trimmed, `ln_${idx}`)}
+      </div>
+    );
+  });
+}
 
 function detectVerticalHint(pathname, search) {
   const full = `${pathname || ""}${search || ""}`.toLowerCase();
@@ -310,7 +344,9 @@ export default function TravelChatbotWidget() {
 
               return (
                 <div key={msg.id} className={`pnb-chat-msg ${msg.role}`}>
-                  <div className="pnb-chat-bubble">{msg.text}</div>
+                  <div className="pnb-chat-bubble">
+                    {msg.role === "assistant" ? renderFormattedText(msg.text) : msg.text}
+                  </div>
 
                   {msg.role === "assistant" &&
                     Array.isArray(msg.actions) &&
