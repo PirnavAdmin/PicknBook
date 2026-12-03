@@ -62,8 +62,8 @@ services:
       Chatbot__MaxOutputTokens: ${CHATBOT_MAX_OUTPUT_TOKENS:-1600}
       Chatbot__ApiKey: ${CHATBOT_API_KEY:-}
       TravelAssistant__Enabled: ${TRAVEL_ASSISTANT_ENABLED:-true}
-      TravelAssistant__Model: ${TRAVEL_ASSISTANT_MODEL:-gemini-2.5-flash}
-      TravelAssistant__FallbackModel: ${TRAVEL_ASSISTANT_FALLBACK_MODEL:-gemini-2.5-flash-lite}
+      TravelAssistant__Model: ${TRAVEL_ASSISTANT_MODEL:-gemini-3.5-flash-lite}
+      TravelAssistant__FallbackModel: ${TRAVEL_ASSISTANT_FALLBACK_MODEL:-gemini-flash-lite-latest}
       TravelAssistant__MaxGeminiRequestsPerTurn: ${TRAVEL_ASSISTANT_MAX_GEMINI_REQUESTS:-6}
       TravelAssistant__EnableVoice: ${TRAVEL_ASSISTANT_ENABLE_VOICE:-false}
       TravelAssistant__ApiKey: ${TRAVEL_ASSISTANT_API_KEY:-}
