@@ -129,19 +129,24 @@ window.fetch = async function (input, init) {
 
   if (!token && !authHeader) {
     if (typeof window !== "undefined") {
-      let guestId = window.localStorage.getItem("guest_id");
-      if (!guestId) {
-        const uuid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-              const r = (Math.random() * 16) | 0;
-              const v = c === "x" ? r : (r & 0x3) | 0x8;
-              return v.toString(16);
-            });
-        guestId = `guest_${uuid}`;
-        window.localStorage.setItem("guest_id", guestId);
+      const hasExplicitGuestIdentity =
+        Boolean(headers["X-Guest-Id"] || headers["x-guest-id"] || headers["X-TravelAssistant-Guest-Token"] || headers["x-travelassistant-guest-token"]);
+
+      if (!hasExplicitGuestIdentity) {
+        let guestId = window.localStorage.getItem("guest_id");
+        if (!guestId) {
+          const uuid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+                const r = (Math.random() * 16) | 0;
+                const v = c === "x" ? r : (r & 0x3) | 0x8;
+                return v.toString(16);
+              });
+          guestId = `guest_${uuid}`;
+          window.localStorage.setItem("guest_id", guestId);
+        }
+        headers["X-Guest-Id"] = guestId;
       }
-      headers["X-Guest-Id"] = guestId;
     }
   }
 

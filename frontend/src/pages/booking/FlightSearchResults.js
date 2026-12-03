@@ -1110,13 +1110,13 @@ export default function FlightSearchResults() {
       ? fromMatch[1].toUpperCase()
       : (/^[A-Z]{3}$/i.test(sParam.trim())
         ? sParam.trim().toUpperCase()
-        : (params.get("fromCode") || params.get("sourceCode") || ""));
+        : (params.get("fromCode") || params.get("sourceCode") || cityCode(sParam, "")));
 
     const tc = toMatch
       ? toMatch[1].toUpperCase()
       : (/^[A-Z]{3}$/i.test(dParam.trim())
         ? dParam.trim().toUpperCase()
-        : (params.get("toCode") || params.get("destCode") || ""));
+        : (params.get("toCode") || params.get("destCode") || cityCode(dParam, "")));
 
     const fCity = sParam.includes("(")
       ? sParam.replace(/\s*\([A-Za-z]{3}\).*/, "").trim()
@@ -1591,6 +1591,7 @@ export default function FlightSearchResults() {
     setCabinClass(initialCabinClass);
     setTravellerText(initialTravellerText);
     setSelectedDate(parseDateInput(initialOnwardDateInput));
+    setSelectedReturnDate(parseDateInput(initialReturnDateInput));
     setModifyForm({
       source: initialSourceName,
       destination: initialDestinationName,

@@ -843,11 +843,11 @@ export default function BusSearchResults() {
   const lastSearchKeyRef = useRef("");
 
   useEffect(() => {
-    if (initialSourceName && initialSourceName !== sourceName) setSourceName(initialSourceName);
-    if (initialSourceId && initialSourceId !== sourceId) setSourceId(initialSourceId);
-    if (initialDestinationName && initialDestinationName !== destinationName) setDestinationName(initialDestinationName);
-    if (initialDestinationId && initialDestinationId !== destinationId) setDestinationId(initialDestinationId);
-    if (initialTripType && initialTripType !== tripType) setTripType(initialTripType);
+    setSourceName(initialSourceName || "");
+    setSourceId(initialSourceId || "");
+    setDestinationName(initialDestinationName || "");
+    setDestinationId(initialDestinationId || "");
+    if (initialTripType) setTripType(initialTripType);
     const parsedDate = parseDateInput(initialDepartureDateInput);
     if (parsedDate && parsedDate.getTime() !== selectedDate.getTime()) {
       setSelectedDate(parsedDate);
@@ -912,7 +912,13 @@ export default function BusSearchResults() {
       }
 
       const searchKey = `${sourceName.trim()}|${sourceId.trim()}|${destinationName.trim()}|${destinationId.trim()}|${formatDateInput(selectedDate)}|${searchVersion}|${forceRefreshToken}`;
-      const cacheKey = `bus_search_cache_${btoa(searchKey)}`;
+      let encodedKey;
+      try {
+        encodedKey = btoa(unescape(encodeURIComponent(searchKey)));
+      } catch {
+        encodedKey = encodeURIComponent(searchKey);
+      }
+      const cacheKey = `bus_search_cache_${encodedKey}`;
       console.log(`[DEBUG BusSearchResults] searchKey=${searchKey}, cacheKey=${cacheKey}`);
       if (lastSearchKeyRef.current === searchKey && apiBuses.length > 0) {
         return;

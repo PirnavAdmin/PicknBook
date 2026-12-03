@@ -1,32 +1,54 @@
 /* eslint-disable */
-import React, { createContext, useCallback, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useState } from 'react';
+import { subscribeAuthSession } from '../services/authSession';
 
 export const UserContext = createContext();
 
+const EMPTY_PROFILE = {
+  firstName: '',
+  lastName: '',
+  email: '',
+  mobile: '',
+  profileImage: null,
+  location: ''
+};
+
+function readStoredUserProfile() {
+  if (typeof window === "undefined") {
+    return EMPTY_PROFILE;
+  }
+
+  try {
+    const raw = window.localStorage.getItem("user") || window.sessionStorage.getItem("user");
+    if (!raw || raw === "null" || raw === "undefined") {
+      return EMPTY_PROFILE;
+    }
+    const storedUser = JSON.parse(raw);
+    return storedUser && typeof storedUser === "object"
+      ? { ...EMPTY_PROFILE, ...storedUser }
+      : EMPTY_PROFILE;
+  } catch {
+    return EMPTY_PROFILE;
+  }
+}
+
 export const UserProvider = ({ children }) => {
-  const [userData, setUserData] = useState(() => {
-    const emptyProfile = {
-      firstName: '',
-      lastName: '',
-      email: '',
-      mobile: '',
-      profileImage: null,
-      location: ''
+  const [userData, setUserData] = useState(readStoredUserProfile);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+
+    const syncFromStorage = () => {
+      setUserData(readStoredUserProfile());
     };
 
-    if (typeof window === "undefined") {
-      return emptyProfile;
-    }
-
-    try {
-      const storedUser = JSON.parse(window.localStorage.getItem("user") || window.sessionStorage.getItem("user") || "{}");
-      return storedUser && typeof storedUser === "object"
-        ? { ...emptyProfile, ...storedUser }
-        : emptyProfile;
-    } catch {
-      return emptyProfile;
-    }
-  });
+    const unsubscribeAuth = subscribeAuthSession(syncFromStorage);
+    window.addEventListener("storage", syncFromStorage);
+    return () => {
+      unsubscribeAuth();
+      window.removeEventListener("storage", syncFromStorage);
+    };
+  }, []);
 
   const updateUserData = useCallback((newData) => {
     setUserData(prev => {

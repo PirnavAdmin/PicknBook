@@ -22,7 +22,10 @@ services:
       Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET in .env}
       Jwt__Issuer: ${JWT_ISSUER:-PickNBookApi}
       Jwt__Audience: ${JWT_AUDIENCE:-PickNBookUsers}
-      Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-60}
+      Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-1440}
+      Jwt__AdminExpiryMinutes: ${JWT_ADMIN_EXPIRY_MINUTES:-480}
+      Jwt__RequireExpirationTime: ${JWT_REQUIRE_EXPIRATION_TIME:-false}
+      Network__TrustPrivateProxyNetworks: ${NETWORK_TRUST_PRIVATE_PROXY_NETWORKS:-true}
 
       Cors__AllowedOrigins__0: ${FRONTEND_PUBLIC_URL:-https://www.picknbook.in}
       Cors__AllowedOrigins__1: ${FRONTEND_PUBLIC_URL_ALT:-https://picknbook.in}
@@ -34,15 +37,15 @@ services:
       Cors__AllowedOrigins__7: ${FRONTEND_DEV_URL_ALT:-http://127.0.0.1:5173}
 
       Amadeus__BaseUrl: ${AMADEUS_BASE_URL:-https://test.api.amadeus.com}
-      Amadeus__ClientId: ${AMADEUS_CLIENT_ID:-OyZ3je6eRLoxKkWnRlJdmfFvGNhxcfAQ}
-      Amadeus__ClientSecret: ${AMADEUS_CLIENT_SECRET:-IUmmOTXycK7A16CB}
+      Amadeus__ClientId: ${AMADEUS_CLIENT_ID:-}
+      Amadeus__ClientSecret: ${AMADEUS_CLIENT_SECRET:-}
 
       EmailSettings__SmtpServer: ${SMTP_SERVER:-smtp.gmail.com}
       EmailSettings__Port: ${SMTP_PORT:-587}
       EmailSettings__SenderName: ${SMTP_SENDER_NAME:-Pick&book}
-      EmailSettings__SenderEmail: ${SMTP_SENDER_EMAIL:-nakkasaisarath@gmail.com}
-      EmailSettings__Username: ${SMTP_USERNAME:-nakkasaisarath@gmail.com}
-      EmailSettings__Password: ${SMTP_PASSWORD:-xxhe ibzv hzih gujj}
+      EmailSettings__SenderEmail: ${SMTP_SENDER_EMAIL:-}
+      EmailSettings__Username: ${SMTP_USERNAME:-}
+      EmailSettings__Password: ${SMTP_PASSWORD:-}
 
       WhatsAppSettings__Enabled: ${WHATSAPP_ENABLED:-false}
       WhatsAppSettings__ApiBaseUrl: ${WHATSAPP_API_BASE_URL:-https://graph.facebook.com/v20.0}
@@ -58,6 +61,15 @@ services:
       Chatbot__ThinkingBudget: ${CHATBOT_THINKING_BUDGET:-1024}
       Chatbot__MaxOutputTokens: ${CHATBOT_MAX_OUTPUT_TOKENS:-1600}
       Chatbot__ApiKey: ${CHATBOT_API_KEY:-}
+      TravelAssistant__Enabled: ${TRAVEL_ASSISTANT_ENABLED:-true}
+      TravelAssistant__Model: ${TRAVEL_ASSISTANT_MODEL:-gemini-2.5-flash}
+      TravelAssistant__FallbackModel: ${TRAVEL_ASSISTANT_FALLBACK_MODEL:-gemini-2.5-flash-lite}
+      TravelAssistant__MaxGeminiRequestsPerTurn: ${TRAVEL_ASSISTANT_MAX_GEMINI_REQUESTS:-6}
+      TravelAssistant__EnableVoice: ${TRAVEL_ASSISTANT_ENABLE_VOICE:-false}
+      TravelAssistant__ApiKey: ${TRAVEL_ASSISTANT_API_KEY:-}
+      TravelAssistant__SpeechProvider: ${TRAVEL_ASSISTANT_SPEECH_PROVIDER:-}
+      TravelAssistant__SpeechApiKey: ${TRAVEL_ASSISTANT_SPEECH_API_KEY:-}
+      TravelAssistant__SpeechRegion: ${TRAVEL_ASSISTANT_SPEECH_REGION:-}
 
 
     expose:

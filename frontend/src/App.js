@@ -18,6 +18,7 @@ import BookingConfirmationPage from "./pages/booking/BookingConfirmationPage";
 import Topbar from "./components/layout/Topbar";
 import SiteFooter from "./components/layout/SiteFooter";
 import TravelChatbotWidget from "./components/chatbot/TravelChatbotWidget";
+import TravelAssistantWidget from "./components/TravelAssistant/TravelAssistantWidget";
 import { shouldDisplayFooter } from "./utils/footerVisibility";
 import AuthPage from "./pages/auth/AuthPage";
 import HomePage from "./pages/public/HomePage";
@@ -723,6 +724,7 @@ function AppContent() {
 
       {shouldShowFooter && <SiteFooter />}
       <TravelChatbotWidget />
+      <TravelAssistantWidget />
 
     </>
   );
