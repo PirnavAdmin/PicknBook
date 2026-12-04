@@ -2,6 +2,12 @@ import React, { useState, useMemo } from 'react';
 import { BedDouble, ChevronDown, Loader2, Info } from 'lucide-react';
 import { getAmenityIcon, getAmenityName } from '../../utils/amenityIconMap';
 import CancellationPolicySection from './CancellationPolicySection';
+import {
+  extractRoomOptionDetails,
+  extractRoomOptionPricing,
+  formatHotelInr,
+  isSameRoomOption,
+} from '../../utils/hotelPricing';
 
 const getRefundability = (roomOffer) => {
   if (roomOffer.isRefundable !== undefined) return Boolean(roomOffer.isRefundable);
@@ -18,11 +24,7 @@ const getRefundability = (roomOffer) => {
 };
 
 const formatCurrency = (amount) => {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0
-  }).format(amount);
+  return formatHotelInr(amount);
 };
 
 export default function RoomCategoryAccordion({
@@ -46,21 +48,22 @@ export default function RoomCategoryAccordion({
     if (!offers || offers.length === 0) return [];
 
     const grouped = offers.reduce((acc, roomOffer, index) => {
-      const category = roomOffer.roomCategory ? roomOffer.roomCategory.replace(/_/g, " ") : "Standard Room";
+      const meta = extractRoomOptionDetails(roomOffer);
+      const category = meta.displayRoomName || meta.categoryName || "Room Option";
       if (!acc[category]) acc[category] = [];
-      acc[category].push({ offer: roomOffer, originalIndex: index });
+      acc[category].push({ offer: roomOffer, meta, originalIndex: index });
       return acc;
     }, {});
 
     let categories = Object.entries(grouped).map(([categoryName, options]) => {
       // Apply filters to the nested options
-      const filteredOptions = options.filter(({ offer: roomOffer }) => {
+      const filteredOptions = options.filter(({ offer: roomOffer, meta }) => {
         // Refundable filter
         const isRefundable = getRefundability(roomOffer);
         if (refundableOnly && !isRefundable) return false;
 
         // Meal plan filter
-        const mealPlan = roomOffer.MealBasis || roomOffer.mealBasis || "";
+        const mealPlan = meta.mealBasis || roomOffer.MealBasis || roomOffer.mealBasis || "";
         
         const isBreakfastIncluded = mealPlan && mealPlan.toLowerCase() !== "room only";
         
@@ -72,7 +75,10 @@ export default function RoomCategoryAccordion({
 
       if (filteredOptions.length === 0) return null; // Hide category if no matching options
 
-      const lowestPrice = Math.min(...filteredOptions.map(opt => opt.offer.price));
+      const validPrices = filteredOptions
+        .map(opt => extractRoomOptionPricing(opt.offer).totalPayable)
+        .filter(p => Number.isFinite(p) && p > 0);
+      const lowestPrice = validPrices.length > 0 ? Math.min(...validPrices) : 0;
       
       const firstIndex = options[0].originalIndex; // Original index for image mapping
       const roomImg = images && images.length > 0 
@@ -149,7 +155,7 @@ export default function RoomCategoryAccordion({
         {processedCategories.length > 0 ? (
           processedCategories.map((cat) => {
             const isExpanded = expandedCategories.has(cat.categoryName);
-            const isGroupSelected = cat.options.some(opt => (opt.offer.selectionKey || opt.offer.offerId) === selectedRoomKey);
+            const isGroupSelected = cat.options.some(opt => isSameRoomOption(selectedOffer, opt.offer));
 
             return (
               <div 
@@ -239,11 +245,13 @@ export default function RoomCategoryAccordion({
                   }}>
                     {cat.options.map((option, index) => {
                       const roomOffer = option.offer;
-                      const roomSelectionKey = roomOffer.selectionKey || roomOffer.offerId;
-                      const isSelectingThis = selectingOfferId === roomSelectionKey;
-                      const isSelected = Boolean(selectedOffer && selectedRoomKey === roomSelectionKey);
+                      const roomMeta = option.meta || extractRoomOptionDetails(roomOffer);
+                      const roomPricing = extractRoomOptionPricing(roomOffer);
+                      const roomSelectionKey = roomMeta.optionId || roomOffer.selectionKey || roomOffer.offerId;
+                      const isSelectingThis = Boolean(selectingOfferId && selectingOfferId === (roomOffer.selectionKey || roomMeta.selectionKey || roomMeta.optionId));
+                      const isSelected = Boolean(selectedOffer && isSameRoomOption(selectedOffer, roomOffer));
                       
-                      const mealPlan = roomOffer.MealBasis || roomOffer.mealBasis || "";
+                      const mealPlan = roomMeta.mealBasis || roomOffer.MealBasis || roomOffer.mealBasis || "";
                       
                       const isIncluded = mealPlan && mealPlan.toLowerCase() !== "room only";
                       
@@ -313,7 +321,9 @@ export default function RoomCategoryAccordion({
                           
                           <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
                             <div style={{ textAlign: "right" }}>
-                              <strong style={{ display: "block", fontSize: "1.05rem", color: "var(--hotel-ink)" }}>{formatCurrency(roomOffer.price)}</strong>
+                              <strong style={{ display: "block", fontSize: "1.05rem", color: roomPricing.hasValidPricing ? "var(--hotel-ink)" : "#dc2626" }}>
+                                {roomPricing.hasValidPricing ? formatCurrency(roomPricing.totalPayable) : "Price unavailable"}
+                              </strong>
                               <span style={{ fontSize: "0.7rem", color: "var(--hotel-muted)" }}>
                                 {roomsCount > 1 ? `total for ${roomsCount} Rooms` : "total per night"}
                               </span>
@@ -324,7 +334,7 @@ export default function RoomCategoryAccordion({
                                 e.stopPropagation(); 
                                 onSelectOffer(roomOffer); 
                               }}
-                              disabled={selectingOfferId !== ""}
+                              disabled={!roomPricing.hasValidPricing || selectingOfferId !== ""}
                               style={{
                                 minWidth: "120px",
                                 height: "36px",

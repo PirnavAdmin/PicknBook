@@ -26,14 +26,24 @@ import HotelDetail from "./HotelDetail";
 import CancellationPolicySection from "../../components/booking/CancellationPolicySection";
 import "../../STYLES/HotelCheckoutExperience.css";
 import { clearHotelBookingFlowState, readHotelBookingFlowState, writeHotelBookingFlowState } from "./hotelBookingFlowStore";
+import {
+  calculateHotelStayPricing,
+  extractRoomOptionDetails,
+  extractRoomOptionPricing,
+  findMatchingRoomOption,
+  formatHotelInr,
+  isSameRoomOption,
+  normalizeHotelRoomOffer,
+  roundHotelCurrency,
+} from "../../utils/hotelPricing";
 
-const formatCurrency = (amount) => `INR ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Math.round(Number(amount) || 0))}`;
+const formatCurrency = (amount) => formatHotelInr(amount);
 const getHotelPromoDiscountLabel = (promo) => {
   const value = Number(promo?.value || 0);
   if (!value) return "HOTEL DEAL";
   return String(promo?.couponType || "").toLowerCase().includes("percent")
     ? `${value}% OFF`
-    : `${formatCurrency(value)} OFF`;
+    : `${formatHotelInr(value, { minimumFractionDigits: Number.isInteger(value) ? 0 : 2 })} OFF`;
 };
 
 function getOfferMainHeading(offer) {
@@ -310,7 +320,19 @@ export default function HotelPassengerDetailsPage() {
     const hasDifferentBookingFlow = Boolean(
       routerState?.bookingFlowId && routerState.bookingFlowId !== storedState.bookingFlowId
     );
-    const merged = hasDifferentBookingFlow ? { ...routerState } : { ...storedState, ...routerState };
+    const merged = hasDifferentBookingFlow
+      ? { ...routerState }
+      : {
+          ...storedState,
+          ...routerState,
+          hotel: routerState?.hotel ?? storedState?.hotel ?? null,
+          offer: routerState?.offer ?? storedState?.offer ?? null,
+          selectedMultiRooms:
+            Array.isArray(routerState?.selectedMultiRooms) && routerState.selectedMultiRooms.length > 0
+              ? routerState.selectedMultiRooms
+              : (storedState?.selectedMultiRooms || []),
+          blockRoomResponse: routerState?.blockRoomResponse ?? storedState?.blockRoomResponse ?? null,
+        };
     if (hasDifferentBookingFlow) clearHotelBookingFlowState();
     if (merged.hotel || merged.offer) {
       writeHotelBookingFlowState(merged);
@@ -784,78 +806,42 @@ export default function HotelPassengerDetailsPage() {
             });
 
             if (allRooms.length > 0) {
+                const isPanMand = hotelRoomResult.isPANMandatory || hotelRoomResult.IsPANMandatory || false;
+                const isPassMand = hotelRoomResult.isPassportMandatory || hotelRoomResult.IsPassportMandatory || false;
+                const normalizedOffers = allRooms.map((r, i) =>
+                  normalizeHotelRoomOffer(r, r._categoryName || "", i, {
+                    isPANMandatory: isPanMand,
+                    isPassportMandatory: isPassMand,
+                    checkInDate,
+                    checkOutDate,
+                  })
+                );
+
                 setHotel(current => ({
                     ...current,
-                    offers: allRooms.map((r, i) => {
-                        const priceObj = r.price || r.Price || {};
-                        const cancelPolicies = r.cancellationPolicies || r.CancellationPolicies || [];
-                        
-                        // Use ?? to avoid skipping valid 0 values; prioritize b2cDisplayFare
-                        const extractedPrice = Number(
-                          priceObj.b2cDisplayFare ?? priceObj.B2CDisplayFare ??
-                          priceObj.b2cFinalFare ?? priceObj.B2CFinalFare ??
-                          priceObj.offeredPriceRoundedOff ?? priceObj.OfferedPriceRoundedOff ??
-                          priceObj.offeredPrice ?? priceObj.OfferedPrice ??
-                          priceObj.publishedPriceRoundedOff ?? priceObj.PublishedPriceRoundedOff ??
-                          priceObj.roomPrice ?? priceObj.RoomPrice ??
-                          (typeof priceObj === 'number' ? priceObj : 0)
-                        );
-
-                        const cancellationObj = r.cancellation || r.Cancellation || null;
-                        const lastCancelDate = r.lastCancellationDate || r.LastCancellationDate || cancellationObj?.freeCancellationUntil || "";
-                        const isFullRefund = r.fullRefundAllowed ?? r.FullRefundAllowed ?? (cancelPolicies.some(p => Number(p.charge || p.Charge || 0) === 0));
-                        
-                        // Compute customer-friendly cancellation policy summary
-                        let policySummary = "Cancellation terms apply";
-                        const freeSlab = cancelPolicies.find(p => Number(p.charge || p.Charge || 0) === 0);
-                        if (freeSlab && freeSlab.toDate) {
-                          try {
-                            const d = new Date(freeSlab.toDate);
-                            const dateFormatted = isNaN(d.getTime()) ? freeSlab.toDate : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-                            policySummary = `Free cancellation until ${dateFormatted}`;
-                          } catch {
-                            policySummary = `Free cancellation until ${freeSlab.toDate}`;
-                          }
-                        } else if (lastCancelDate) {
-                          try {
-                            const d = new Date(lastCancelDate);
-                            const dateFormatted = isNaN(d.getTime()) ? lastCancelDate : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-                            policySummary = `Free cancellation until ${dateFormatted}`;
-                          } catch {
-                            policySummary = `Free cancellation until ${lastCancelDate}`;
-                          }
-                        } else if (isFullRefund) {
-                          policySummary = "Free cancellation available";
-                        } else if (r.cancellationPolicy) {
-                          policySummary = r.cancellationPolicy;
-                        } else {
-                          policySummary = "Non-refundable / Cancellation charges apply";
-                        }
-
-                        return {
-                            ...r,
-                          offerId: r.roomId || r.RatePlanCode || `room-${i}`,
-                          selectionKey: `room-${i}-${r.roomId || r.RatePlanCode || r.roomTypeName || r.RoomTypeName || "option"}`,
-                            price: extractedPrice,
-                            originalPrice: priceObj,
-                            currency: priceObj.currencyCode || priceObj.CurrencyCode || "INR",
-                            roomCategory: r.roomTypeName || r.RoomTypeName || r.roomTypeCategory || r.RoomTypeCategory || r._categoryName || "Room",
-                            cancellationPolicy: policySummary,
-                            cancellationPolicies: cancelPolicies,
-                            cancellationPoliciesData: cancelPolicies,
-                            cancellation: cancellationObj,
-                            lastCancellationDate: lastCancelDate,
-                            fullRefundAllowed: isFullRefund,
-                            isRefundable: isFullRefund,
-                            bedType: r.bedTypes || r.BedTypes || "",
-                            amenities: r.amenities || r.Amenities || [],
-                            hotelSupplements: r.hotelSupplements || r.HotelSupplements || "",
-                            servicesStatus: r.servicesStatus || r.ServicesStatus || [],
-                            isPANMandatory: hotelRoomResult.isPANMandatory || hotelRoomResult.IsPANMandatory || r.isPANMandatory || false,
-                            isPassportMandatory: hotelRoomResult.isPassportMandatory || hotelRoomResult.IsPassportMandatory || r.isPassportMandatory || false
-                        };
-                    })
+                    offers: normalizedOffers
                 }));
+
+                // Reconcile previously selected room option by optionId (never auto-select the first room)
+                setOffer((currentOffer) => {
+                  const matchTarget = currentOffer || initialOfferId;
+                  if (!matchTarget) return null;
+                  const matched = findMatchingRoomOption(normalizedOffers, matchTarget);
+                  if (matched) {
+                    return {
+                      ...matched,
+                      checkInDate: currentOffer?.checkInDate || matched.checkInDate || checkInDate,
+                      checkOutDate: currentOffer?.checkOutDate || matched.checkOutDate || checkOutDate,
+                    };
+                  }
+                  return currentOffer || null;
+                });
+
+                setSelectedMultiRooms((currentMulti) => {
+                  if (!Array.isArray(currentMulti) || currentMulti.length === 0) return currentMulti;
+                  return currentMulti.map((item) => findMatchingRoomOption(normalizedOffers, item) || item);
+                });
+
                 // Mark as fetched so we don't re-fetch on state updates
                 roomsFetchedRef.current = true;
             }
@@ -929,25 +915,54 @@ export default function HotelPassengerDetailsPage() {
   }, [hotel, offer, searchContext, guestName, guestTitle, guestAge, guestPassportNo, guestEmail, guestPhone, guests, agreedToTerms, isPANMandatory, isPassportMandatory, blockRoomResponse, currentStep, selectedMultiRooms]);
 
   const handleSelectOffer = async (roomOffer, couponToApply = couponCode) => {
+    const normalizedOffer = normalizeHotelRoomOffer(
+      roomOffer,
+      roomOffer?.categoryName || roomOffer?._categoryName || "",
+      0,
+      {
+        checkInDate: roomOffer?.checkInDate || checkInDate,
+        checkOutDate: roomOffer?.checkOutDate || checkOutDate,
+      }
+    );
+
     // If user is re-selecting (replacing an already chosen room), drop the previous
     // selection for that slot so we don't accumulate beyond roomsCount.
-    const alreadyPicked = selectedMultiRooms.some(r => r.selectionKey === roomOffer.selectionKey);
+    const alreadyPicked = selectedMultiRooms.some((r) => isSameRoomOption(r, normalizedOffer));
     const cleanedSelection = roomsCount === 1
       ? []
       : alreadyPicked
-      ? selectedMultiRooms.filter(r => r.selectionKey !== roomOffer.selectionKey)
+      ? selectedMultiRooms.filter((r) => !isSameRoomOption(r, normalizedOffer))
       : selectedMultiRooms;
-    const newSelection = [...cleanedSelection, roomOffer];
-    
-    if (newSelection.length < roomsCount) {
-        setSelectedMultiRooms(newSelection);
-        return; // wait for next room selection
+    const newSelection = [...cleanedSelection, normalizedOffer];
+
+    setSelectedMultiRooms(newSelection);
+    setOfferLoadError("");
+    setBlockRoomResponse(null);
+
+    if (newSelection.length >= roomsCount) {
+      setOffer(normalizedOffer);
     }
 
-    setSelectingOfferId(roomOffer.selectionKey);
-    setOfferLoadError("");
-  setSelectedMultiRooms(newSelection);
-  setBlockRoomResponse(null);
+    writeHotelBookingFlowState({
+      ...(readHotelBookingFlowState() || {}),
+      hotel,
+      offer: newSelection.length >= roomsCount ? normalizedOffer : offer,
+      selectedMultiRooms: newSelection,
+      blockRoomResponse: null,
+      searchContext,
+    });
+
+    if (newSelection.length < roomsCount) {
+      return { offer: null, selectedMultiRooms: newSelection, blockRoomResponse: null }; // wait for next room selection
+    }
+
+    // If user is not authenticated yet, preserve selected room & pricing without calling BlockRoom (which returns 401 before login)
+    if (!isUserAuthenticated()) {
+      return { offer: normalizedOffer, selectedMultiRooms: newSelection, blockRoomResponse: null };
+    }
+
+    const activeSelectionKey = normalizedOffer.selectionKey || normalizedOffer.optionId || normalizedOffer.offerId;
+    setSelectingOfferId(activeSelectionKey);
     try {
       const blockPayload = {
         TraceId: String(hotel?.TraceId || hotel?.traceId || ""),
@@ -963,10 +978,12 @@ export default function HotelPassengerDetailsPage() {
         EndUserIp: "192.168.10.10",
         CouponCode: couponToApply || "",
         HotelRoomsDetails: newSelection.map(room => {
-          const roomPrice = Number(room.price || room.Price?.OfferedPrice || 0);
+          const roomPricing = extractRoomOptionPricing(room);
+          const roomPrice = roomPricing.totalPayable;
           return {
             ChildCount: room.childCount || 0,
             RequireAllPaxDetails: room.requireAllPaxDetails || false,
+            OptionId: room.optionId || room.OptionId || "",
             RoomId: room.roomId || "",
             RoomStatus: room.roomStatus || "Active",
             RoomIndex: room.roomIndex || "",
@@ -1006,29 +1023,49 @@ export default function HotelPassengerDetailsPage() {
       };
       
       const blockResp = await blockRoom(blockPayload);
+      let resolvedBlockResp = null;
+      let blockedRoom = {};
 
       if (blockResp?.BlockRoomResult?.Error?.ErrorCode === 0 || blockResp?.BlockRoomResult?.IsPriceChanged || blockResp?.blockRoomResult?.error?.errorCode === 0 || blockResp?.blockRoomResult?.isPriceChanged) {
-          // If price changed or success
-          const blockedRoom = blockResp?.BlockRoomResult?.HotelRoomsDetails?.[0] || blockResp?.blockRoomResult?.hotelRoomsDetails?.[0] || {};
+          blockedRoom = blockResp?.BlockRoomResult?.HotelRoomsDetails?.[0] || blockResp?.blockRoomResult?.hotelRoomsDetails?.[0] || {};
           setIsPANMandatory(blockResp?.BlockRoomResult?.IsPANMandatory || blockResp?.blockRoomResult?.isPANMandatory || blockedRoom.isPANMandatory || false);
           setIsPassportMandatory(blockResp?.BlockRoomResult?.IsPassportMandatory || blockResp?.blockRoomResult?.isPassportMandatory || blockedRoom.isPassportMandatory || false);
           setBlockRoomResponse(blockResp);
+          resolvedBlockResp = blockResp;
       } else if (blockResp?.HotelRoomsDetails?.[0] || blockResp?.hotelRoomsDetails?.[0]) {
-          const blockedRoom = blockResp?.HotelRoomsDetails?.[0] || blockResp?.hotelRoomsDetails?.[0] || {};
+          blockedRoom = blockResp?.HotelRoomsDetails?.[0] || blockResp?.hotelRoomsDetails?.[0] || {};
           setIsPANMandatory(blockedRoom.isPANMandatory || false);
           setIsPassportMandatory(blockedRoom.isPassportMandatory || false);
           setBlockRoomResponse(blockResp);
+          resolvedBlockResp = blockResp;
       }
-      
-      // Since we don't have getOfferDetails anymore, use the blocked room info or selected room offer directly
-      setOffer({
-        ...roomOffer,
-        checkInDate: roomOffer.checkInDate || checkInDate,
-        checkOutDate: roomOffer.checkOutDate || checkOutDate,
+
+      const finalOffer = {
+        ...normalizedOffer,
+        categoryName: normalizedOffer.categoryName || blockedRoom.categoryName || blockedRoom.CategoryName || "",
+        roomTypeName: normalizedOffer.roomTypeName || blockedRoom.roomTypeName || blockedRoom.RoomTypeName || "",
+        mealBasis: normalizedOffer.mealBasis || blockedRoom.mealBasis || blockedRoom.MealBasis || "",
+        optionId: normalizedOffer.optionId || blockedRoom.optionId || blockedRoom.OptionId || "",
+        roomId: normalizedOffer.roomId || blockedRoom.roomId || blockedRoom.RoomId || "",
+        roomTypeCode: normalizedOffer.roomTypeCode || blockedRoom.roomTypeCode || blockedRoom.RoomTypeCode || "",
+        roomIndex: normalizedOffer.roomIndex || blockedRoom.roomIndex || blockedRoom.RoomIndex || "",
+        checkInDate: normalizedOffer.checkInDate || checkInDate,
+        checkOutDate: normalizedOffer.checkOutDate || checkOutDate,
+      };
+      setOffer(finalOffer);
+      writeHotelBookingFlowState({
+        ...(readHotelBookingFlowState() || {}),
+        hotel,
+        offer: finalOffer,
+        selectedMultiRooms: newSelection,
+        blockRoomResponse: resolvedBlockResp,
+        searchContext,
       });
+      return { offer: finalOffer, selectedMultiRooms: newSelection, blockRoomResponse: resolvedBlockResp };
     } catch (err) {
+      // Preserve the selected room and its valid API pricing even if BlockRoom fails; show warning
       setOfferLoadError(err.message || "Unable to hold the selected rooms.");
-      setSelectedMultiRooms([]); // reset on error
+      return { offer: normalizedOffer, selectedMultiRooms: newSelection, blockRoomResponse: null };
     } finally {
       setSelectingOfferId("");
     }
@@ -1038,138 +1075,74 @@ export default function HotelPassengerDetailsPage() {
                        blockRoomResponse?.blockRoomResult?.hotelRoomsDetails || 
                        blockRoomResponse?.HotelRoomsDetails || 
                        blockRoomResponse?.hotelRoomsDetails || [];
-  
-  let basePrice = 0;
-  let tax = 0;
-  let convenienceFee = 0;
-  let markupValue = 0;
-  let couponDiscount = 0;
-  let finalPayable = 0;
 
   const activePortal = sessionStorage.getItem("active_portal");
   const isAgent = localStorage.getItem("b2b_role") === "Agent" && activePortal === "b2b";
   const tokenVal = isAgent ? localStorage.getItem("b2b_token") : localStorage.getItem("token");
   const hasValidToken = !!(tokenVal && !isTokenExpired(tokenVal));
 
-  if (blockedRooms.length > 0) {
-      blockedRooms.forEach(room => {
-          const price = room.Price || room.price || {};
-          const rawTotal = Number(
-            room.B2CTotalPrice || room.b2cTotalPrice ||
-            price.B2CTotalPrice || price.b2cTotalPrice || price.b2cFinalFare || price.B2CFinalFare ||
-            price.b2cDisplayFare || price.B2CDisplayFare || price.OfferedPrice || price.offeredPrice ||
-            price.PublishedPrice || price.publishedPrice || 0
-          );
-          
-          let roomMarkup = Number(price.AgentMarkUp ?? price.agentMarkUp ?? price.agentMarkup ?? 0);
-          let roomBase = 0;
-          let roomTax = 0;
+  // Automatically block selected room once user returns authenticated to Step 2 without an active block
+  const autoBlockAttemptedRef = useRef("");
+  useEffect(() => {
+    const offerKey = offer?.optionId || offer?.selectionKey || offer?.offerId || "";
+    if (
+      currentStep === 2 &&
+      hasValidToken &&
+      offer &&
+      offerKey &&
+      !blockRoomResponse &&
+      !selectingOfferId &&
+      hotel?.TraceId &&
+      hotel?.ResultIndex &&
+      autoBlockAttemptedRef.current !== offerKey
+    ) {
+      autoBlockAttemptedRef.current = offerKey;
+      handleSelectOffer(offer);
+    }
+  }, [currentStep, hasValidToken, offer, blockRoomResponse, selectingOfferId, hotel?.TraceId, hotel?.ResultIndex]);
 
-          const supplierPricing = room.SupplierPricing || room.supplierPricing;
-          const supplierTotal = Number(supplierPricing?.TotalPrice ?? supplierPricing?.totalPrice ?? 0);
-          
-          if (supplierPricing && supplierTotal > 0) {
-              const supplierBase = Number(supplierPricing.BasePrice ?? supplierPricing.basePrice ?? 0);
-              
-              if (!isAgent) {
-                  const hiddenMarkup = rawTotal - supplierTotal;
-                  roomBase = supplierBase + hiddenMarkup;
-                  roomMarkup = 0;
-              } else {
-                  roomBase = supplierBase;
-              }
-              
-              roomTax = rawTotal - roomBase - roomMarkup;
-          } else {
-              // Legacy fallback
-              roomBase = Number(
-                room.B2CBasePrice || room.b2CBasePrice ||
-                price.B2CBasePrice || price.b2cBasePrice ||
-                price.RoomPrice || price.roomPrice || price.PublishedPrice || price.publishedPrice || 0
-              );
-              const gst = price.GST || price.gst || {};
-              const gstBreakupTotal = [
-                gst.CGSTAmount, gst.cgstAmount, gst.SGSTAmount, gst.sgstAmount,
-                gst.IGSTAmount, gst.igstAmount, gst.CessAmount, gst.cessAmount
-              ].reduce((sum, value) => sum + (Number(value) || 0), 0);
-              
-              const totalGstAmount = Number(price.TotalGSTAmount ?? price.totalGSTAmount ?? 0);
-              const declaredTax = Number(price.Tax ?? price.tax ?? 0);
-              roomTax = totalGstAmount || declaredTax || gstBreakupTotal;
-              
-              if (!isAgent) {
-                  roomBase = Number(price.b2CBasePrice ?? price.b2cBasePrice ?? (roomBase + roomMarkup));
-                  roomMarkup = 0;
-              }
-          }
-          
-          basePrice += roomBase;
-          tax += roomTax;
-          markupValue += roomMarkup;
-          couponDiscount += Number(price.CouponDiscount ?? price.couponDiscount ?? 0);
-          convenienceFee += Number(price.ConvenienceFee ?? price.convenienceFee ?? 0);
-          finalPayable += Number(rawTotal);
-      });
-  } else if (offer) {
-      // Use the selected offer's price until blockRoom confirms the final rate
-      const rawTotal = Number(offer.price ?? 0);
-      if (offer.originalPrice) {
-          const op = offer.originalPrice;
-          let markup = Number(op.AgentMarkUp ?? op.agentMarkUp ?? op.agentMarkup ?? 0);
-          
-          const supplierPricing = offer.SupplierPricing || offer.supplierPricing;
-          const supplierTotal = Number(supplierPricing?.TotalPrice ?? supplierPricing?.totalPrice ?? 0);
-          
-          if (supplierPricing && supplierTotal > 0) {
-              const supplierBase = Number(supplierPricing.BasePrice ?? supplierPricing.basePrice ?? 0);
-              
-              if (!isAgent) {
-                  const hiddenMarkup = rawTotal - supplierTotal;
-                  basePrice = supplierBase + hiddenMarkup;
-                  markup = 0;
-              } else {
-                  basePrice = supplierBase;
-              }
-              
-              tax = rawTotal - basePrice - markup;
-          } else {
-              // Legacy fallback
-              tax = Number(op.Tax ?? op.tax ?? op.TotalGSTAmount ?? op.totalGSTAmount ?? 0);
-              basePrice = Number(op.RoomPrice ?? op.roomPrice ?? op.PublishedPrice ?? op.publishedPrice ?? 0);
-              
-              if (!isAgent) {
-                  basePrice = Number(op.b2CBasePrice ?? op.b2cBasePrice ?? (basePrice + markup));
-                  markup = 0;
-              }
-          }
+  const stayPricing = useMemo(() => {
+    let manualMarkupSettings = null;
+    if (!isAgent) {
+      try {
+        const rawMarkup = localStorage.getItem("b2b_markup_settings");
+        if (rawMarkup) manualMarkupSettings = JSON.parse(rawMarkup);
+      } catch {}
+    }
+    return calculateHotelStayPricing({
+      blockedRooms,
+      offer,
+      selectedMultiRooms,
+      roomsCount,
+      isAgent,
+      manualMarkupSettings,
+    });
+  }, [blockedRooms, offer, selectedMultiRooms, roomsCount, isAgent]);
 
-          markupValue = markup;
-          couponDiscount = Number(op.CouponDiscount ?? op.couponDiscount ?? 0);
-          convenienceFee = Number(op.ConvenienceFee ?? op.convenienceFee ?? 0);
-          
-          finalPayable = rawTotal;
-      } else {
-          basePrice = offerPrice > 0 ? offerPrice : 0;
-          finalPayable = basePrice;
-      }
-  }
-  // If no offer selected and no blocked rooms, all prices remain 0 — UI shows "Select a room"
+  const {
+    hasSelection: hasSelectedRoom,
+    hasValidPricing,
+    basePrice,
+    tax,
+    markup: markupValue,
+    couponDiscount,
+    convenienceFee,
+    finalPayable,
+    errorMessage: pricingErrorMessage,
+  } = stayPricing;
 
-  // Fallback for manual markup if backend didn't provide AgentMarkUp and user is not an agent
-  if (markupValue === 0 && !isAgent) {
-      const rawMarkup = localStorage.getItem("b2b_markup_settings");
-      if (rawMarkup) {
-          try {
-              const parsedMarkup = JSON.parse(rawMarkup);
-              if (parsedMarkup.hotelType === "percentage") {
-                  markupValue = basePrice * (Number(parsedMarkup.hotelValue) / 100);
-              } else if (parsedMarkup.hotelType === "fixed") {
-                  markupValue = Number(parsedMarkup.hotelValue) * Number(roomsCount);
-              }
-              finalPayable += markupValue; // Add to final payable if calculated manually
-          } catch (e) {}
-      }
-  }
+  const effectiveCouponDiscount = couponDiscount > 0 ? couponDiscount : appliedDiscount;
+  const netPayableAmount = hasValidPricing
+    ? roundHotelCurrency(Math.max(0, finalPayable - effectiveCouponDiscount))
+    : 0;
+
+  const selectedRoomMeta = useMemo(() => extractRoomOptionDetails(offer), [offer]);
+  const selectedRoomsList = useMemo(() => {
+    if (Array.isArray(selectedMultiRooms) && selectedMultiRooms.length > 1) {
+      return selectedMultiRooms.map((r) => extractRoomOptionDetails(r));
+    }
+    return offer ? [selectedRoomMeta] : [];
+  }, [selectedMultiRooms, offer, selectedRoomMeta]);
 
   const tierDiscount = 0;
   const volumeDiscount = 0;
@@ -1183,8 +1156,54 @@ export default function HotelPassengerDetailsPage() {
     const titleOk = !!primary.title;
     const emailOk = !!primary.email?.trim() && isValidEmail(primary.email);
     const phoneOk = !!primary.mobile?.trim() && isValidMobile(primary.mobile);
-    return fullNameOk && ageOk && genderOk && titleOk && emailOk && phoneOk;
+    const titleGenderOk = !getTitleGenderError(primary.title, primary.gender);
+    return fullNameOk && ageOk && genderOk && titleOk && emailOk && phoneOk && titleGenderOk;
   }, [guests]);
+
+  const areCoTravelersValid = useMemo(() => {
+    return guests.every((guest, idx) => {
+      if (idx === 0) return true;
+      const guestStarted = Boolean(guest.fullName?.trim() || guest.age || guest.title);
+      if (guest.type === "child") {
+        const age = Number(guest.age);
+        return (
+          Boolean(guest.title) &&
+          isValidGuestName(guest.fullName) &&
+          String(guest.age ?? "").trim() !== "" &&
+          Number.isInteger(age) &&
+          age >= 0 &&
+          age <= 17 &&
+          !getTitleGenderError(guest.title, guest.gender)
+        );
+      }
+      if (!guestStarted) return true;
+      const age = Number(guest.age);
+      return (
+        Boolean(guest.title) &&
+        isValidGuestName(guest.fullName) &&
+        String(guest.age ?? "").trim() !== "" &&
+        Number.isInteger(age) &&
+        age >= 18 &&
+        age <= 120 &&
+        Boolean(guest.gender) &&
+        !getTitleGenderError(guest.title, guest.gender)
+      );
+    });
+  }, [guests]);
+
+  const hasRequiredRoomSelection = Boolean(
+    offer && (roomsCount <= 1 || selectedMultiRooms.length >= roomsCount)
+  );
+
+  const canContinueToPayment = Boolean(
+    agreedToAll &&
+    hasRequiredRoomSelection &&
+    hasValidPricing &&
+    netPayableAmount > 0 &&
+    isPrimaryAdultValid &&
+    areCoTravelersValid &&
+    selectingOfferId === ""
+  );
 
   const selectExistingTraveler = (travelerId) => {
     setSelectedTravelerId(travelerId);
@@ -1386,6 +1405,14 @@ export default function HotelPassengerDetailsPage() {
 
   const handleContinue = () => {
     if (!agreedToAll) return;
+    if (!hasRequiredRoomSelection) {
+      setFormError("Please select a room option before proceeding to payment.");
+      return;
+    }
+    if (!hasValidPricing || netPayableAmount <= 0) {
+      setFormError(pricingErrorMessage || "Pricing information is missing for the selected room. Please go back and select a valid room option.");
+      return;
+    }
 
     if (!validateForm()) { 
       setFormError("Please correct the highlighted guest details."); 
@@ -1418,9 +1445,9 @@ export default function HotelPassengerDetailsPage() {
       blockRoomResponse,
       currentStep,
       selectedMultiRooms,
-      payableAmount: Math.max(0, finalPayable - (couponDiscount > 0 ? 0 : appliedDiscount)), 
-      finalPayableAmount: Math.max(0, finalPayable - (couponDiscount > 0 ? 0 : appliedDiscount)),
-      couponDiscount: couponDiscount > 0 ? couponDiscount : appliedDiscount,
+      payableAmount: netPayableAmount, 
+      finalPayableAmount: netPayableAmount,
+      couponDiscount: effectiveCouponDiscount,
       couponCode: couponCode.trim().toUpperCase(),
       appliedCouponCode: couponCode || "",
       fareSummary: { 
@@ -1428,11 +1455,11 @@ export default function HotelPassengerDetailsPage() {
         tax, 
         convenienceFee, 
         markup: markupValue, 
-        couponDiscount: couponDiscount > 0 ? couponDiscount : appliedDiscount,
-        discount: couponDiscount > 0 ? couponDiscount : appliedDiscount,
+        couponDiscount: effectiveCouponDiscount,
+        discount: effectiveCouponDiscount,
         tierDiscount: 0, 
         volumeDiscount: 0, 
-        totalFare: Math.max(0, finalPayable - (couponDiscount > 0 ? 0 : appliedDiscount))
+        totalFare: netPayableAmount
       } 
     };
 
@@ -1468,7 +1495,7 @@ export default function HotelPassengerDetailsPage() {
       const uppercaseCode = nextCode.toUpperCase();
       setCouponCode(uppercaseCode);
 
-      const totalBeforeDiscount = (basePrice || 0) + (tax || 0);
+      const totalBeforeDiscount = finalPayable > 0 ? finalPayable : (basePrice || 0) + (tax || 0);
       const activeCheckIn = offer?.checkInDate || checkInDate || searchContext?.checkInDate || hotel?.checkInDate || "";
       const formattedCheckIn = toYyyyMmDd(activeCheckIn);
 
@@ -1693,7 +1720,7 @@ export default function HotelPassengerDetailsPage() {
     }
 
     if (offer) {
-      const offId = offer.id || offer.roomId || offer.roomTypeCode || offer.selectionKey;
+      const offId = offer.optionId || offer.OptionId || offer.offerId || offer.roomId || offer.roomTypeCode || offer.selectionKey;
       if (offId) nextParams.set("offerId", String(offId));
     }
 
@@ -1724,18 +1751,41 @@ export default function HotelPassengerDetailsPage() {
     }
   };
 
-  const handleSetCurrentStep = (step) => {
+  const handleSetCurrentStep = (step, overrideOffer = null, overrideMultiRooms = null, overrideBlockResponse = null) => {
     if (step === 2) {
+      const activeOffer = overrideOffer || offer;
+      const activeMultiRooms = Array.isArray(overrideMultiRooms) && overrideMultiRooms.length > 0 ? overrideMultiRooms : selectedMultiRooms;
+      const activeBlockResp = overrideBlockResponse || blockRoomResponse;
+      const activeMeta = extractRoomOptionDetails(activeOffer);
+
       const nextParams = new URLSearchParams(location.search);
       nextParams.set("step", "2");
       nextParams.delete("autoStep2");
+      const persistedOfferId = activeMeta.optionId || activeMeta.offerId || activeMeta.roomId || activeMeta.selectionKey;
+      if (persistedOfferId) {
+        nextParams.set("offerId", String(persistedOfferId));
+      }
       const nextRoute = `/hotel/passenger-details?${nextParams.toString()}`;
-      
+
+      const step2Context = {
+        hotel,
+        offer: activeOffer,
+        selectedMultiRooms: activeMultiRooms,
+        blockRoomResponse: activeBlockResp,
+        searchContext,
+        bookingFlowId: incomingState.bookingFlowId,
+        currentStep: 2,
+      };
+      writeHotelBookingFlowState({
+        ...(readHotelBookingFlowState() || {}),
+        ...step2Context,
+      });
+
       const canProceed = navigateWithAuth({
         navigate,
         location,
         nextRoute,
-        bookingContext: { hotel, offer, searchContext },
+        bookingContext: step2Context,
         bookingType: "hotel"
       });
       
@@ -1744,11 +1794,7 @@ export default function HotelPassengerDetailsPage() {
       navigate(nextRoute, {
         state: {
           ...(location.state || {}),
-          hotel,
-          offer,
-          searchContext,
-          selectedMultiRooms,
-          currentStep: 2,
+          ...step2Context,
         }
       });
       setCurrentStep(2);
@@ -2190,40 +2236,74 @@ export default function HotelPassengerDetailsPage() {
               <section className="hotel-panel" style={{ padding: "20px", borderRadius: "20px", background: "#fff", border: "1px solid rgba(0,0,0,0.06)", marginBottom: "20px" }}>
                 <h3 style={{ margin: "0 0 12px 0", fontSize: "1rem", fontWeight: 800, color: "var(--hotel-ink)" }}>Review Stay & Guest Details</h3>
                 
-                <div style={{ background: "#f8fafc", padding: "14px", borderRadius: "12px", fontSize: "0.82rem", color: "var(--hotel-muted)", display: "flex", flexDirection: "column", gap: "10px", marginBottom: "16px", border: "1px solid rgba(0,0,0,0.03)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <div style={{ background: "#f8fafc", padding: "14px", borderRadius: "12px", fontSize: "0.84rem", color: "var(--hotel-muted)", display: "flex", flexDirection: "column", gap: "10px", marginBottom: "16px", border: "1px solid rgba(0,0,0,0.04)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
                     <span>🏨 <strong>Hotel:</strong></span>
-                    <span style={{ color: "var(--hotel-ink)", fontWeight: 700 }}>{hotel.name}</span>
+                    <span style={{ color: "var(--hotel-ink)", fontWeight: 700, textAlign: "right" }}>{hotel.name}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
                     <span>🛏️ <strong>Selected Room:</strong></span>
                     <div style={{ textAlign: "right" }}>
-                      <span style={{ display: "block", color: "var(--hotel-ink)", fontWeight: 700 }}>
-                        {offer?.roomCategory ? offer.roomCategory.split(",")[0].trim().replace(/_/g, " ") : ""}
-                      </span>
-                      {offer?.roomCategory && offer.roomCategory.includes(",") && (
-                        <span style={{ display: "block", fontSize: "0.74rem", color: "var(--hotel-muted)", marginTop: "2px" }}>
-                          {offer.roomCategory.split(",").slice(1).join(", ").trim().replace(/_/g, " ")}
+                      {selectedRoomsList.length > 0 ? (
+                        selectedRoomsList.map((roomMeta, rIdx) => (
+                          <div key={roomMeta.optionId || roomMeta.selectionKey || rIdx} style={{ marginBottom: rIdx < selectedRoomsList.length - 1 ? "6px" : 0 }}>
+                            <span style={{ display: "block", color: "var(--hotel-ink)", fontWeight: 800, fontSize: "0.9rem" }}>
+                              {selectedRoomsList.length > 1 ? `Room ${rIdx + 1}: ` : ""}
+                              {roomMeta.displayRoomName || roomMeta.roomTypeName || roomMeta.categoryName || "Selected Room"}
+                            </span>
+                            <span style={{ display: "inline-block", fontSize: "0.76rem", fontWeight: 600, color: "#475569", marginTop: "2px", background: "#e2e8f0", padding: "2px 8px", borderRadius: "6px" }}>
+                              Meal Plan: {roomMeta.mealBasis || "Room Only"}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <span style={{ display: "block", color: "#dc2626", fontWeight: 700 }}>
+                          No room selected — please select a room option
                         </span>
                       )}
                     </div>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
                     <span>📅 <strong>Stay Period:</strong></span>
-                    <span style={{ color: "var(--hotel-ink)", fontWeight: 700 }}>
+                    <span style={{ color: "var(--hotel-ink)", fontWeight: 700, textAlign: "right" }}>
                       {checkInDate ? toDisplayDate(String(checkInDate).split("T")[0]) : ""} to {checkOutDate ? toDisplayDate(String(checkOutDate).split("T")[0]) : ""} ({nights} {nights > 1 ? "Nights" : "Night"})
                     </span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
                     <span>👤 <strong>Primary Guest:</strong></span>
-                    <span style={{ color: "var(--hotel-ink)", fontWeight: 700 }}>
-                      {guests[0]?.fullName ? `${guests[0].title || ""} ${guests[0].fullName}`.trim() : ""}
+                    <span style={{ color: "var(--hotel-ink)", fontWeight: 700, textAlign: "right" }}>
+                      {guests[0]?.fullName ? `${guests[0].title || ""} ${guests[0].fullName}`.trim() : "Not entered yet"}
                     </span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid rgba(0,0,0,0.06)", paddingTop: "10px", marginTop: "4px" }}>
-                    <span>💰 <strong>Total Amount:</strong></span>
-                    <strong style={{ color: "#10b981", fontSize: "1rem" }}>{formatCurrency(Math.max(0, finalPayable - (couponDiscount > 0 ? 0 : appliedDiscount)))}</strong>
-                  </div>
+
+                  {hasSelectedRoom && hasValidPricing ? (
+                    <div style={{ borderTop: "1px solid rgba(0,0,0,0.06)", paddingTop: "10px", marginTop: "4px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", color: "#64748b" }}>
+                        <span>Base Room Charges</span>
+                        <span style={{ fontWeight: 600, color: "var(--hotel-ink)" }}>{formatCurrency(basePrice)}</span>
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", color: "#64748b" }}>
+                        <span>Taxes &amp; GST</span>
+                        <span style={{ fontWeight: 600, color: "var(--hotel-ink)" }}>{formatCurrency(tax)}</span>
+                      </div>
+                      {effectiveCouponDiscount > 0 && (
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", color: "#16a34a" }}>
+                          <span>Coupon Discount {couponCode ? `(${couponCode})` : ""}</span>
+                          <span style={{ fontWeight: 700 }}>- {formatCurrency(effectiveCouponDiscount)}</span>
+                        </div>
+                      )}
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px dashed rgba(0,0,0,0.08)", paddingTop: "8px", marginTop: "2px" }}>
+                        <span style={{ fontWeight: 700, color: "var(--hotel-ink)" }}>💰 <strong>Total Amount:</strong></span>
+                        <strong style={{ color: "#10b981", fontSize: "1.15rem", fontWeight: 800 }}>{formatCurrency(netPayableAmount)}</strong>
+                      </div>
+                    </div>
+                  ) : (
+                    <div role="alert" style={{ borderTop: "1px solid rgba(0,0,0,0.06)", paddingTop: "10px", marginTop: "4px", color: "#b91c1c", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", padding: "10px 12px", fontSize: "0.8rem", fontWeight: 600 }}>
+                      {!hasSelectedRoom
+                        ? "Please go back and select a room option to view the payable total."
+                        : (pricingErrorMessage || "Pricing information is missing for the selected room. Please go back and select another room.")}
+                    </div>
+                  )}
                 </div>
 
 
@@ -2267,10 +2347,10 @@ export default function HotelPassengerDetailsPage() {
                     <CancellationPolicySection
                       booking={{
                         ...offer,
-                        price: Math.max(0, finalPayable - (couponDiscount > 0 ? 0 : appliedDiscount)),
-                        totalPayable: Math.max(0, finalPayable - (couponDiscount > 0 ? 0 : appliedDiscount)),
-                        roomCategory: offer?.roomCategory || "Deluxe",
-                        roomTypeName: offer?.roomTypeName || "Deluxe",
+                        price: netPayableAmount,
+                        totalPayable: netPayableAmount,
+                        roomCategory: selectedRoomMeta.displayRoomName || offer?.roomCategory || "",
+                        roomTypeName: selectedRoomMeta.roomTypeName || offer?.roomTypeName || "",
                       }}
                       bookingType="hotel"
                       policyData={offer?.cancellationPolicies || offer?.cancellationPoliciesData}
@@ -2354,7 +2434,7 @@ export default function HotelPassengerDetailsPage() {
                       <button
                         type="button"
                         className="hotel-primary-button hotel-confirm-btn"
-                        disabled={!agreedToAll}
+                        disabled={!canContinueToPayment}
                         style={{
                           minHeight: "44px",
                           padding: "0 24px",
@@ -2363,15 +2443,24 @@ export default function HotelPassengerDetailsPage() {
                           fontSize: "0.95rem",
                           border: "none",
                           transition: "all 0.2s ease",
-                          background: agreedToAll ? "#ff0000" : "#c9ccd1",
-                          color: agreedToAll ? "#ffffff" : "#7b8088",
-                          cursor: agreedToAll ? "pointer" : "not-allowed",
-                          boxShadow: agreedToAll ? "0 4px 14px rgba(255, 0, 0, 0.3)" : "none",
+                          background: canContinueToPayment ? "#ff0000" : "#c9ccd1",
+                          color: canContinueToPayment ? "#ffffff" : "#7b8088",
+                          cursor: canContinueToPayment ? "pointer" : "not-allowed",
+                          boxShadow: canContinueToPayment ? "0 4px 14px rgba(255, 0, 0, 0.3)" : "none",
                         }}
                         onClick={handleContinue}
                       >
                         Continue to Payment →
                       </button>
+                      {agreedToAll && !canContinueToPayment && (
+                        <span style={{ fontSize: "0.72rem", color: "#dc2626", marginTop: "6px", fontWeight: 600 }}>
+                          {!hasRequiredRoomSelection
+                            ? "Select a room option before continuing."
+                            : !hasValidPricing || netPayableAmount <= 0
+                            ? "Valid room pricing is required before continuing."
+                            : "Complete all required guest details to continue."}
+                        </span>
+                      )}
                       {!hasValidToken && (
                         <span style={{ fontSize: "0.72rem", color: "#ff0000", marginTop: "4px", fontWeight: 600 }}>
                           * Login mandatory to pay
@@ -2438,44 +2527,61 @@ export default function HotelPassengerDetailsPage() {
                         <span style={{ color: "var(--hotel-muted)" }}>Guests &amp; Rooms</span>
                         <strong style={{ color: "var(--hotel-ink)" }}>{guestSummary}</strong>
                       </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", fontSize: "0.85rem" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", fontSize: "0.85rem", gap: "10px" }}>
                         <span style={{ color: "var(--hotel-muted)" }}>Selected Room</span>
                         <div style={{ textAlign: "right" }}>
-                          <strong style={{ display: "block", color: "var(--hotel-ink)" }}>
-                            {offer?.roomCategory ? offer.roomCategory.split(",")[0].trim().replace(/_/g, " ") : ""}
-                          </strong>
-                          {offer?.roomCategory && offer.roomCategory.includes(",") && (
-                            <span style={{ display: "block", fontSize: "0.74rem", color: "var(--hotel-muted)", marginTop: "2px" }}>
-                              {offer.roomCategory.split(",").slice(1).join(", ").trim().replace(/_/g, " ")}
-                            </span>
+                          {selectedRoomsList.length > 0 ? (
+                            selectedRoomsList.map((roomMeta, rIdx) => (
+                              <div key={roomMeta.optionId || roomMeta.selectionKey || rIdx} style={{ marginBottom: rIdx < selectedRoomsList.length - 1 ? "6px" : 0 }}>
+                                <strong style={{ display: "block", color: "var(--hotel-ink)" }}>
+                                  {selectedRoomsList.length > 1 ? `Room ${rIdx + 1}: ` : ""}
+                                  {roomMeta.displayRoomName || roomMeta.roomTypeName || roomMeta.categoryName || "Selected Room"}
+                                </strong>
+                                <span style={{ display: "block", fontSize: "0.74rem", color: "var(--hotel-muted)", marginTop: "2px", fontWeight: 600 }}>
+                                  Meal Plan: {roomMeta.mealBasis || "Room Only"}
+                                </span>
+                              </div>
+                            ))
+                          ) : (
+                            <strong style={{ display: "block", color: "#dc2626" }}>No room selected</strong>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="hotel-fare-breakdown" style={{ display: "flex", flexDirection: "column", gap: "10px", borderBottom: "1px solid rgba(0,0,0,0.06)", paddingBottom: "14px", marginBottom: "14px" }}>
-                      <div className="hotel-fare-row" style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "var(--hotel-muted)" }}>
-                        <span>Room base charges</span>
-                        <strong style={{ color: "var(--hotel-ink)" }}>{formatCurrency(basePrice)}</strong>
-                      </div>
-                      {(couponDiscount > 0 || appliedDiscount > 0) && (
-                        <div className="hotel-fare-row" style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "#16a34a" }}>
-                          <span>Coupon Discount {couponCode ? `(${couponCode})` : ""}</span>
-                          <strong style={{ color: "#16a34a" }}>(-) {formatCurrency(couponDiscount > 0 ? couponDiscount : appliedDiscount)}</strong>
+                    {hasSelectedRoom && hasValidPricing ? (
+                      <>
+                        <div className="hotel-fare-breakdown" style={{ display: "flex", flexDirection: "column", gap: "10px", borderBottom: "1px solid rgba(0,0,0,0.06)", paddingBottom: "14px", marginBottom: "14px" }}>
+                          <div className="hotel-fare-row" style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "var(--hotel-muted)" }}>
+                            <span>Room base charges</span>
+                            <strong style={{ color: "var(--hotel-ink)" }}>{formatCurrency(basePrice)}</strong>
+                          </div>
+                          {effectiveCouponDiscount > 0 && (
+                            <div className="hotel-fare-row" style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "#16a34a" }}>
+                              <span>Coupon Discount {couponCode ? `(${couponCode})` : ""}</span>
+                              <strong style={{ color: "#16a34a" }}>(-) {formatCurrency(effectiveCouponDiscount)}</strong>
+                            </div>
+                          )}
+                          <div className="hotel-fare-row" style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "var(--hotel-muted)" }}>
+                            <span>Taxes &amp; GST</span>
+                            <strong style={{ color: "var(--hotel-ink)" }}>{formatCurrency(tax)}</strong>
+                          </div>
                         </div>
-                      )}
-                      <div className="hotel-fare-row" style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "var(--hotel-muted)" }}>
-                        <span>Taxes & GST</span>
-                        <strong style={{ color: "var(--hotel-ink)" }}>{formatCurrency(tax)}</strong>
-                      </div>
-                    </div>
 
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                      <span style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--hotel-ink)" }}>Total Price</span>
-                      <strong style={{ fontSize: "1.45rem", fontWeight: 800, color: "#10b981" }}>
-                        {formatCurrency(Math.max(0, finalPayable - (couponDiscount > 0 ? 0 : appliedDiscount)))}
-                      </strong>
-                    </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                          <span style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--hotel-ink)" }}>Total Price</span>
+                          <strong style={{ fontSize: "1.45rem", fontWeight: 800, color: "#10b981" }}>
+                            {formatCurrency(netPayableAmount)}
+                          </strong>
+                        </div>
+                      </>
+                    ) : (
+                      <div role="alert" style={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", borderRadius: "12px", padding: "12px", fontSize: "0.82rem", fontWeight: 600 }}>
+                        {!hasSelectedRoom
+                          ? "No room selected. Go back to choose a room and meal plan."
+                          : (pricingErrorMessage || "Pricing unavailable for this room option.")}
+                      </div>
+                    )}
                   </>
                 )}
               </div>

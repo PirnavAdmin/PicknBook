@@ -34,6 +34,15 @@ import {
 } from "lucide-react";
 import { getAmenityIcon, getAmenityName } from "../../utils/amenityIconMap";
 import { searchHotels, getHotelRoom } from "../../services/hotelBookingService";
+import {
+  extractRoomOptionDetails,
+  extractRoomOptionPricing,
+  findMatchingRoomOption,
+  formatHotelInr,
+  isSameRoomOption,
+  normalizeHotelRoomOffer,
+  roundHotelCurrency,
+} from "../../utils/hotelPricing";
 
 const DEFAULT_HOTEL_IMAGES = [
   "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80",
@@ -51,8 +60,13 @@ const MONTH_NAMES = [
 ];
 
 const formatRupee = (val) => {
-  const num = Math.round(Number(val) || 0);
-  return `₹${new Intl.NumberFormat("en-IN").format(num)}`;
+  const num = roundHotelCurrency(val);
+  if (!Number.isFinite(num) || num <= 0) return "—";
+  const hasDecimals = Math.abs(num - Math.round(num)) > 0.001;
+  return formatHotelInr(num, {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  });
 };
 
 function parseToDate(val) {
@@ -278,6 +292,8 @@ export default function HotelDetail({
   // Live availability search state
   const [isSearchingAvailability, setIsSearchingAvailability] = useState(false);
   const [searchStatusMsg, setSearchStatusMsg] = useState("");
+  const [reserveNotice, setReserveNotice] = useState("");
+  const [expandedRateCategories, setExpandedRateCategories] = useState({});
 
   // Function to refresh room availability and live pricing via API
   const handleRefreshAvailability = async (ci, co, rms, adl, chd) => {
@@ -356,52 +372,12 @@ export default function HotelDetail({
         });
 
         if (allRooms.length > 0) {
-          const newOffers = allRooms.map((r, i) => {
-            const priceObj = r.price || r.Price || {};
-            const cancelPolicies = r.cancellationPolicies || r.CancellationPolicies || [];
-            const extractedPrice = Number(
-              priceObj.b2cDisplayFare ?? priceObj.B2CDisplayFare ??
-              priceObj.b2cFinalFare ?? priceObj.B2CFinalFare ??
-              priceObj.offeredPriceRoundedOff ?? priceObj.OfferedPriceRoundedOff ??
-              priceObj.offeredPrice ?? priceObj.OfferedPrice ??
-              priceObj.publishedPriceRoundedOff ?? priceObj.PublishedPriceRoundedOff ??
-              priceObj.roomPrice ?? priceObj.RoomPrice ??
-              (typeof priceObj === 'number' ? priceObj : 0)
-            );
-
-            const cancellationObj = r.cancellation || r.Cancellation || null;
-            const lastCancelDate = r.lastCancellationDate || r.LastCancellationDate || cancellationObj?.freeCancellationUntil || "";
-            const isFullRefund = r.fullRefundAllowed ?? r.FullRefundAllowed ?? (cancelPolicies.some(p => Number(p.charge || p.Charge || 0) === 0));
-
-            let policySummary = "Cancellation terms apply";
-            if (isFullRefund) {
-              policySummary = "Free cancellation available";
-            } else if (r.cancellationPolicy) {
-              policySummary = r.cancellationPolicy;
-            } else {
-              policySummary = "Non-refundable / Cancellation charges apply";
-            }
-
-            return {
-              ...r,
-              offerId: r.roomId || r.RatePlanCode || `room-${i}`,
-              selectionKey: `room-${i}-${r.roomId || r.RatePlanCode || r.roomTypeName || r.RoomTypeName || "option"}`,
-              price: extractedPrice,
-              originalPrice: priceObj,
-              currency: priceObj.currencyCode || priceObj.CurrencyCode || "INR",
-              roomCategory: r.roomTypeName || r.RoomTypeName || r.roomTypeCategory || r.RoomTypeCategory || r._categoryName || "Room",
-              cancellationPolicy: policySummary,
-              cancellationPolicies: cancelPolicies,
-              cancellation: cancellationObj,
-              lastCancellationDate: lastCancelDate,
-              fullRefundAllowed: isFullRefund,
-              isRefundable: isFullRefund,
-              bedType: r.bedTypes || r.BedTypes || "",
-              amenities: r.amenities || r.Amenities || [],
+          const newOffers = allRooms.map((r, i) =>
+            normalizeHotelRoomOffer(r, r._categoryName || "", i, {
               checkInDate: ci,
-              checkOutDate: co
-            };
-          });
+              checkOutDate: co,
+            })
+          );
 
           const updatedHotel = {
             ...hotel,
@@ -411,7 +387,10 @@ export default function HotelDetail({
           };
 
           if (setHotel) setHotel(updatedHotel);
-          if (setOffer && newOffers[0]) setOffer(newOffers[0]);
+          if (setOffer) {
+            const matchedOffer = offer ? findMatchingRoomOption(newOffers, offer) : null;
+            setOffer(matchedOffer || null);
+          }
           setSearchStatusMsg("");
         }
       }
@@ -659,59 +638,55 @@ export default function HotelDetail({
   // Starting Price
   const startingPrice = useMemo(() => {
     if (hotel.offers && hotel.offers.length > 0) {
-      const validPrices = hotel.offers.map(o => Number(o.price)).filter(p => p > 0);
+      const validPrices = hotel.offers
+        .map((o) => extractRoomOptionPricing(o).totalPayable)
+        .filter((p) => Number.isFinite(p) && p > 0);
       if (validPrices.length > 0) {
         return Math.min(...validPrices);
       }
     }
     if (basePrice && Number(basePrice) > 0) return Number(basePrice);
-    return 10237;
+    return 0;
   }, [hotel.offers, basePrice]);
 
-  // Distinct room categories
+  // Distinct room categories (real API room options only — never fabricate dummy rooms)
   const distinctRoomCategories = useMemo(() => {
-    if (!hotel.offers || hotel.offers.length === 0) {
-      return [
-        {
-          categoryName: "Deluxe King Room",
-          lowestPrice: startingPrice,
-          offer: { price: startingPrice, roomCategory: "Deluxe King Room", bedType: "Queen Bed" },
-          roomImg: allImages[1] || DEFAULT_HOTEL_IMAGES[1],
-          bedType: "Queen Bed"
-        },
-        {
-          categoryName: "Executive Room",
-          lowestPrice: Math.round(startingPrice * 1.2),
-          offer: { price: Math.round(startingPrice * 1.2), roomCategory: "Executive Room", bedType: "Queen Bed" },
-          roomImg: allImages[2] || DEFAULT_HOTEL_IMAGES[2],
-          bedType: "Queen Bed"
-        },
-        {
-          categoryName: "Orchid Club Room",
-          lowestPrice: Math.round(startingPrice * 1.35),
-          offer: { price: Math.round(startingPrice * 1.35), roomCategory: "Orchid Club Room", bedType: "Queen Bed" },
-          roomImg: allImages[3] || DEFAULT_HOTEL_IMAGES[3],
-          bedType: "Queen Bed"
-        }
-      ];
+    const realOffers = Array.isArray(hotel.offers)
+      ? hotel.offers.filter((o) => {
+          const meta = extractRoomOptionDetails(o);
+          return Boolean(
+            meta.optionId ||
+            meta.roomId ||
+            meta.roomTypeCode ||
+            meta.roomTypeName ||
+            meta.categoryName ||
+            o.roomCategory
+          );
+        })
+      : [];
+
+    if (realOffers.length === 0) {
+      return [];
     }
 
     const grouped = {};
-    hotel.offers.forEach((roomOffer, index) => {
-      const rawCat = roomOffer.roomCategory || roomOffer.roomTypeName || roomOffer._categoryName || "Standard Room";
-      const categoryName = rawCat.replace(/_/g, " ").trim();
+    realOffers.forEach((roomOffer, index) => {
+      const meta = extractRoomOptionDetails(roomOffer);
+      const categoryName = meta.displayRoomName || meta.categoryName || "Room Option";
       if (!grouped[categoryName]) {
         grouped[categoryName] = [];
       }
-      grouped[categoryName].push({ offer: roomOffer, originalIndex: index });
+      grouped[categoryName].push({ offer: roomOffer, meta, originalIndex: index });
     });
 
     return Object.entries(grouped).map(([categoryName, items], catIdx) => {
-      const prices = items.map(i => Number(i.offer.price)).filter(p => p > 0);
-      const lowestPrice = prices.length > 0 ? Math.min(...prices) : (items[0].offer.price || startingPrice);
+      const prices = items
+        .map((i) => extractRoomOptionPricing(i.offer).totalPayable)
+        .filter((p) => Number.isFinite(p) && p > 0);
+      const lowestPrice = prices.length > 0 ? Math.min(...prices) : 0;
       const firstOffer = items[0].offer;
 
-      let roomImg = firstOffer.images?.[0];
+      let roomImg = firstOffer.images?.[0] || firstOffer.roomImages?.[0]?.image || firstOffer.RoomImages?.[0]?.Image;
       if (!roomImg && allImages.length > catIdx + 1) {
         roomImg = allImages[catIdx + 1];
       }
@@ -719,14 +694,14 @@ export default function HotelDetail({
         roomImg = DEFAULT_HOTEL_IMAGES[(catIdx + 1) % DEFAULT_HOTEL_IMAGES.length];
       }
 
-      let bedType = firstOffer.bedType || firstOffer.BedTypes || "";
+      let bedType = firstOffer.bedType || firstOffer.BedTypes || firstOffer.bedTypes || "";
       if (!bedType) {
         const lower = categoryName.toLowerCase();
         if (lower.includes("king")) bedType = "King Bed";
         else if (lower.includes("queen")) bedType = "Queen Bed";
         else if (lower.includes("twin")) bedType = "Twin Bed";
         else if (lower.includes("suite")) bedType = "King Suite";
-        else bedType = "Queen Bed";
+        else bedType = "Standard Bed";
       }
 
       return {
@@ -738,7 +713,7 @@ export default function HotelDetail({
         items
       };
     });
-  }, [hotel.offers, startingPrice, allImages]);
+  }, [hotel.offers, allImages]);
 
   const visibleRoomCategories = showAllRooms
     ? distinctRoomCategories
@@ -817,7 +792,7 @@ export default function HotelDetail({
   };
 
   // Reserve Now button handler
-  const handleReserveClick = () => {
+  const handleReserveClick = async () => {
     if (!selectedCheckIn || !selectedCheckOut) {
       alert("Please select valid check-in and check-out dates.");
       return;
@@ -832,15 +807,22 @@ export default function HotelDetail({
     params.set("children", String(childrenCountState));
     window.history.replaceState(null, "", `?${params.toString()}`);
 
-    if (hotel.offers && hotel.offers.length > 0) {
-      const chosenOffer = offer || hotel.offers[0];
-      handleSelectOffer({
-        ...chosenOffer,
+    // Never auto-select the first room in the API response.
+    // Only advance if the user has explicitly selected a room option.
+    if (offer) {
+      setReserveNotice("");
+      const updatedOffer = {
+        ...offer,
         checkInDate: selectedCheckIn,
-        checkOutDate: selectedCheckOut
-      });
-      setCurrentStep(2);
+        checkOutDate: selectedCheckOut,
+      };
+      const result = await handleSelectOffer(updatedOffer);
+      const readyToAdvance = roomsCount <= 1 || (result?.selectedMultiRooms?.length ?? selectedMultiRooms.length) >= roomsCount;
+      if (readyToAdvance) {
+        setCurrentStep(2, result?.offer || updatedOffer, result?.selectedMultiRooms, result?.blockRoomResponse);
+      }
     } else {
+      setReserveNotice("Please choose a room option and meal plan below before continuing.");
       scrollToRooms();
     }
   };
@@ -1218,9 +1200,11 @@ export default function HotelDetail({
 
             <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginTop: "2px" }}>
               <span style={{ fontSize: "1.9rem", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.02em" }}>
-                {formatRupee(startingPrice)}
+                {startingPrice > 0 ? formatRupee(startingPrice) : "Price unavailable"}
               </span>
-              <span style={{ fontSize: "0.9rem", color: "#64748b" }}>/ night</span>
+              {startingPrice > 0 && (
+                <span style={{ fontSize: "0.9rem", color: "#64748b" }}>/ night</span>
+              )}
             </div>
 
             {/* Status Chips */}
@@ -1602,11 +1586,16 @@ export default function HotelDetail({
 
       {/* 6. Room Options Section */}
       <section id="section-rooms" style={{ marginBottom: "28px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", gap: "12px", flexWrap: "wrap" }}>
           <div>
             <h3 style={{ fontSize: "1.25rem", fontWeight: 800, color: "#0f172a", margin: 0 }}>Room Options</h3>
             {searchStatusMsg && (
-              <span style={{ fontSize: "0.78rem", color: "#e11d48", fontWeight: 600 }}>{searchStatusMsg}</span>
+              <span style={{ fontSize: "0.78rem", color: "#e11d48", fontWeight: 600, display: "block", marginTop: "2px" }}>{searchStatusMsg}</span>
+            )}
+            {reserveNotice && !offer && (
+              <span style={{ fontSize: "0.8rem", color: "#e11d48", fontWeight: 600, display: "block", marginTop: "4px" }}>
+                {reserveNotice}
+              </span>
             )}
           </div>
           {distinctRoomCategories.length > 3 && (
@@ -1620,16 +1609,25 @@ export default function HotelDetail({
           )}
         </div>
 
-        {/* 3-Column Card Grid (Desktop) */}
+        {visibleRoomCategories.length === 0 ? (
+          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "16px", padding: "24px", textAlign: "center", color: "#64748b" }}>
+            <p style={{ margin: 0, fontWeight: 600 }}>No room options are currently available for these dates. Please adjust your check-in/check-out dates or try another stay.</p>
+          </div>
+        ) : (
+        /* 3-Column Card Grid (Desktop) */
         <div className="hotel-room-cards-grid">
           {visibleRoomCategories.map((room, idx) => {
-            const isSelected = offer && (offer.selectionKey === room.offer.selectionKey || offer.offerId === room.offer.offerId);
+            const categoryItems = Array.isArray(room.items) && room.items.length > 0 ? room.items : [{ offer: room.offer, meta: extractRoomOptionDetails(room.offer) }];
+            const isCategorySelected = Boolean(offer && categoryItems.some((item) => isSameRoomOption(offer, item.offer)));
+            const isExpandedRates = Boolean(expandedRateCategories[room.categoryName]);
+            const visibleOptions = isExpandedRates ? categoryItems : categoryItems.slice(0, 3);
+
             return (
               <div
-                key={room.offer.selectionKey || idx}
+                key={room.categoryName || idx}
                 style={{
                   background: "#fff",
-                  border: isSelected ? "2px solid #e11d48" : "1px solid #e2e8f0",
+                  border: isCategorySelected ? "2px solid #e11d48" : "1px solid #e2e8f0",
                   borderRadius: "16px",
                   overflow: "hidden",
                   boxShadow: "0 4px 15px rgba(0,0,0,0.03)",
@@ -1649,71 +1647,179 @@ export default function HotelDetail({
 
                 {/* Room Details Body */}
                 <div style={{ padding: "16px 18px", display: "flex", flexDirection: "column", flexGrow: 1 }}>
-                  <h4 style={{ fontSize: "1.05rem", fontWeight: 700, color: "#0f172a", margin: "0 0 8px 0", lineHeight: 1.3, minHeight: "44px" }}>
-                    {room.categoryName}
-                  </h4>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px", marginBottom: "8px" }}>
+                    <h4 style={{ fontSize: "1.05rem", fontWeight: 700, color: "#0f172a", margin: 0, lineHeight: 1.3 }}>
+                      {room.categoryName}
+                    </h4>
+                    {room.lowestPrice > 0 && (
+                      <span style={{ fontSize: "0.75rem", color: "#64748b", whiteSpace: "nowrap", fontWeight: 600 }}>
+                        From {formatRupee(room.lowestPrice)}
+                      </span>
+                    )}
+                  </div>
 
                   {/* Occupancy and Bed Type */}
-                  <div style={{ display: "flex", alignItems: "center", gap: "14px", fontSize: "0.82rem", color: "#64748b", marginBottom: "16px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "14px", fontSize: "0.82rem", color: "#64748b", marginBottom: "14px" }}>
                     <span style={{ display: "flex", alignItems: "center", gap: "5px" }}>
                       <UserRound size={15} color="#64748b" />
                       {adultsCountState} Adult{adultsCountState > 1 ? "s" : ""}
                     </span>
                     <span style={{ display: "flex", alignItems: "center", gap: "5px" }}>
                       <BedDouble size={15} color="#64748b" />
-                      {room.bedType || "Queen Bed"}
+                      {room.bedType || "Standard Bed"}
                     </span>
                   </div>
 
-                  {/* Bottom: Price and Select Button */}
-                  <div style={{ marginTop: "auto", display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: "12px", borderTop: "1px solid #f1f5f9" }}>
-                    <div>
-                      <strong style={{ fontSize: "1.25rem", fontWeight: 800, color: "#0f172a" }}>
-                        {formatRupee(room.lowestPrice)}
-                      </strong>
-                      <span style={{ fontSize: "0.8rem", color: "#64748b", marginLeft: "4px" }}>/ night</span>
-                    </div>
+                  {/* Meal Plan / Rate Options List (Matched by optionId) */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "auto", paddingTop: "10px", borderTop: "1px solid #f1f5f9" }}>
+                    {visibleOptions.map((item, optIdx) => {
+                      const optOffer = item.offer;
+                      const optMeta = item.meta || extractRoomOptionDetails(optOffer);
+                      const optPricing = extractRoomOptionPricing(optOffer);
+                      const isOptionSelected = Boolean(offer && isSameRoomOption(offer, optOffer));
+                      const isSelectingThis = Boolean(selectingOfferId && selectingOfferId === (optOffer.selectionKey || optMeta.selectionKey || optMeta.optionId));
+                      const isRefundableOpt = Boolean(
+                        optOffer.isRefundable ??
+                        optOffer.fullRefundAllowed ??
+                        optOffer.cancellation?.isRefundable ??
+                        (Array.isArray(optOffer.cancellationPolicies) && optOffer.cancellationPolicies.some((p) => Number(p.charge || p.Charge || 0) === 0))
+                      );
+                      const mealLabel = optMeta.mealBasis || "Room Only";
+                      const hasBreakfastMeal = /breakfast|half board|full board|all inclusive|bb|hb|fb/i.test(mealLabel);
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSelectOffer({
-                          ...room.offer,
-                          checkInDate: selectedCheckIn,
-                          checkOutDate: selectedCheckOut
-                        });
-                        setCurrentStep(2);
-                      }}
-                      style={{
-                        border: isSelected ? "none" : "1.5px solid #e11d48",
-                        background: isSelected ? "#e11d48" : "transparent",
-                        color: isSelected ? "#fff" : "#e11d48",
-                        borderRadius: "8px",
-                        padding: "6px 20px",
-                        fontWeight: 700,
-                        fontSize: "0.85rem",
-                        cursor: "pointer",
-                        transition: "all 0.2s ease"
-                      }}
-                      onMouseOver={e => {
-                        if (!isSelected) {
-                          e.currentTarget.style.background = "#fff1f2";
+                      return (
+                        <div
+                          key={optMeta.optionId || optMeta.selectionKey || optIdx}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "10px",
+                            padding: "10px 12px",
+                            borderRadius: "10px",
+                            border: isOptionSelected ? "1.5px solid #e11d48" : "1px solid #e2e8f0",
+                            background: isOptionSelected ? "#fff1f2" : "#f8fafc",
+                            transition: "all 0.15s ease"
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                              <span style={{
+                                fontSize: "0.78rem",
+                                fontWeight: 700,
+                                color: hasBreakfastMeal ? "#9a3412" : "#334155",
+                                background: hasBreakfastMeal ? "#ffedd5" : "#e2e8f0",
+                                padding: "2px 8px",
+                                borderRadius: "6px",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px"
+                              }}>
+                                {mealLabel}
+                              </span>
+                              <span style={{
+                                fontSize: "0.7rem",
+                                fontWeight: 600,
+                                color: isRefundableOpt ? "#15803d" : "#b91c1c"
+                              }}>
+                                {isRefundableOpt ? "Refundable" : "Non-refundable"}
+                              </span>
+                            </div>
+                            <div style={{ marginTop: "4px", fontSize: "0.98rem", fontWeight: 800, color: optPricing.hasValidPricing ? "#0f172a" : "#dc2626" }}>
+                              {optPricing.hasValidPricing ? formatRupee(optPricing.totalPayable) : "Price unavailable"}
+                              {optPricing.hasValidPricing && (
+                                <span style={{ fontSize: "0.72rem", fontWeight: 500, color: "#64748b", marginLeft: "4px" }}>
+                                  total
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={!optPricing.hasValidPricing || selectingOfferId !== ""}
+                            onClick={async () => {
+                              setReserveNotice("");
+                              const chosenOffer = {
+                                ...optOffer,
+                                checkInDate: selectedCheckIn,
+                                checkOutDate: selectedCheckOut,
+                              };
+                              const result = await handleSelectOffer(chosenOffer);
+                              const readyToAdvance = roomsCount <= 1 || (result?.selectedMultiRooms?.length ?? 0) >= roomsCount;
+                              if (readyToAdvance) {
+                                setCurrentStep(2, result?.offer || chosenOffer, result?.selectedMultiRooms, result?.blockRoomResponse);
+                              }
+                            }}
+                            style={{
+                              border: isOptionSelected ? "none" : "1.5px solid #e11d48",
+                              background: !optPricing.hasValidPricing
+                                ? "#cbd5e1"
+                                : isOptionSelected
+                                ? "#e11d48"
+                                : "#ffffff",
+                              color: !optPricing.hasValidPricing
+                                ? "#64748b"
+                                : isOptionSelected
+                                ? "#fff"
+                                : "#e11d48",
+                              borderRadius: "8px",
+                              padding: "7px 14px",
+                              fontWeight: 700,
+                              fontSize: "0.82rem",
+                              cursor: !optPricing.hasValidPricing || selectingOfferId !== "" ? "not-allowed" : "pointer",
+                              whiteSpace: "nowrap",
+                              transition: "all 0.2s ease",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px"
+                            }}
+                          >
+                            {isSelectingThis ? (
+                              <>
+                                <Loader2 size={13} className="hotel-spin" />
+                                Selecting...
+                              </>
+                            ) : isOptionSelected ? (
+                              "Selected ✓"
+                            ) : (
+                              "Select"
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {categoryItems.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedRateCategories((prev) => ({
+                            ...prev,
+                            [room.categoryName]: !prev[room.categoryName],
+                          }))
                         }
-                      }}
-                      onMouseOut={e => {
-                        if (!isSelected) {
-                          e.currentTarget.style.background = "transparent";
-                        }
-                      }}
-                    >
-                      {isSelected ? "Selected" : "Select"}
-                    </button>
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "#e11d48",
+                          fontSize: "0.78rem",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          padding: "4px 0",
+                          textAlign: "left"
+                        }}
+                      >
+                        {isExpandedRates ? "Show fewer meal plans" : `+ ${categoryItems.length - 3} more rate options`}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
             );
           })}
         </div>
+        )}
       </section>
 
       {/* 7. Hotel Policies and Information (Collapsed by Default Accordions) */}
