@@ -75,14 +75,8 @@ builder.Services.Configure<CashfreeSettings>(
 builder.Services.Configure<PickNBook.Api.Models.Config.PayloadLoggingOptions>(
     builder.Configuration.GetSection(PickNBook.Api.Models.Config.PayloadLoggingOptions.SectionName));
 
-builder.Services.Configure<PickNBook.Api.Models.Config.ChatbotSettings>(
-    builder.Configuration.GetSection(PickNBook.Api.Models.Config.ChatbotSettings.SectionName));
-builder.Services.AddSingleton<IChatbotKnowledgeProvider, ChatbotKnowledgeProvider>();
-builder.Services.AddHttpClient<IChatbotService, ChatbotService>();
-
 PickNBook.Api.Extensions.TravelAssistantServiceCollectionExtensions.AddTravelAssistantV2(builder.Services, builder.Configuration);
 
-var chatbotPerMinute = Math.Clamp(builder.Configuration.GetValue<int>("Chatbot:RateLimitPerMinute", 12), 3, 120);
 var travelAssistantPerMinute = Math.Clamp(builder.Configuration.GetValue<int>("TravelAssistant:RateLimitPerMinute", 20), 3, 120);
 builder.Services.AddRateLimiter(options =>
 {
@@ -98,33 +92,9 @@ builder.Services.AddRateLimiter(options =>
 
         context.HttpContext.Response.Headers.RetryAfter = retrySeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         context.HttpContext.Response.ContentType = "application/json";
-        var isV2 = context.HttpContext.Request.Path.StartsWithSegments("/api/public/travel-assistant", StringComparison.OrdinalIgnoreCase);
-        var payload = isV2
-            ? $"{{\"success\":false,\"code\":\"TRAVEL_ASSISTANT_RATE_LIMIT\",\"retryAfterSeconds\":{retrySeconds},\"message\":\"You have sent too many travel assistant requests. Please wait {retrySeconds} seconds and try again.\"}}"
-            : "{\"success\":false,\"code\":\"CHATBOT_RATE_LIMIT\",\"message\":\"You have sent too many chat messages. Please wait a moment and try again.\"}";
+        var payload = $"{{\"success\":false,\"code\":\"TRAVEL_ASSISTANT_RATE_LIMIT\",\"retryAfterSeconds\":{retrySeconds},\"message\":\"You have sent too many travel assistant requests. Please wait {retrySeconds} seconds and try again.\"}}";
         await context.HttpContext.Response.WriteAsync(payload, token);
     };
-    options.AddPolicy("ChatbotPolicy", httpContext =>
-    {
-        var userId = httpContext.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-                     ?? httpContext.User?.FindFirst("sub")?.Value;
-        var guestId = httpContext.Request.Headers["X-Guest-Id"].FirstOrDefault();
-        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        var partitionKey = !string.IsNullOrWhiteSpace(userId)
-            ? $"user:{userId}"
-            : (!string.IsNullOrWhiteSpace(guestId) ? $"guest:{guestId}" : $"ip:{ip}");
-
-        return RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey,
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = chatbotPerMinute,
-                Window = TimeSpan.FromMinutes(1),
-                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                QueueLimit = 0
-            });
-    });
-
     options.AddPolicy("TravelAssistantPolicy", httpContext =>
     {
         var userId = httpContext.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value

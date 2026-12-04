@@ -54,14 +54,8 @@ services:
 
       Notifications__TicketEmailUrl: ${TICKET_EMAIL_URL:-}
 
-      Chatbot__Enabled: ${CHATBOT_ENABLED:-true}
-      Chatbot__Model: ${CHATBOT_MODEL:-gemini-flash-lite-latest}
-      Chatbot__FallbackModel: ${CHATBOT_FALLBACK_MODEL:-gemini-3.5-flash-lite}
-      Chatbot__SecondaryFallbackModel: ${CHATBOT_SECONDARY_FALLBACK_MODEL:-gemini-3.1-flash-lite}
-      Chatbot__ThinkingBudget: ${CHATBOT_THINKING_BUDGET:-1024}
-      Chatbot__MaxOutputTokens: ${CHATBOT_MAX_OUTPUT_TOKENS:-1600}
-      Chatbot__ApiKey: ${CHATBOT_API_KEY:-}
       TravelAssistant__Enabled: ${TRAVEL_ASSISTANT_ENABLED:-true}
+      TravelAssistant__EndpointBaseUrl: ${TRAVEL_ASSISTANT_ENDPOINT_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
       TravelAssistant__Model: ${TRAVEL_ASSISTANT_MODEL:-gemini-3.5-flash-lite}
       TravelAssistant__FallbackModel: ${TRAVEL_ASSISTANT_FALLBACK_MODEL:-gemini-flash-lite-latest}
       TravelAssistant__MaxGeminiRequestsPerTurn: ${TRAVEL_ASSISTANT_MAX_GEMINI_REQUESTS:-6}
