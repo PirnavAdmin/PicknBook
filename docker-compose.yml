@@ -43,9 +43,9 @@ services:
       EmailSettings__SmtpServer: ${SMTP_SERVER:-smtp.gmail.com}
       EmailSettings__Port: ${SMTP_PORT:-587}
       EmailSettings__SenderName: ${SMTP_SENDER_NAME:-Pick&book}
-      EmailSettings__SenderEmail: ${SMTP_SENDER_EMAIL:-}
-      EmailSettings__Username: ${SMTP_USERNAME:-}
-      EmailSettings__Password: ${SMTP_PASSWORD:-}
+      EmailSettings__SenderEmail: ${SMTP_SENDER_EMAIL:-nakkasaisarath@gmail.com}
+      EmailSettings__Username: ${SMTP_USERNAME:-nakkasaisarath@gmail.com}
+      EmailSettings__Password: ${SMTP_PASSWORD:-xxheibzvhzihgujj}
 
       WhatsAppSettings__Enabled: ${WHATSAPP_ENABLED:-false}
       WhatsAppSettings__ApiBaseUrl: ${WHATSAPP_API_BASE_URL:-https://graph.facebook.com/v20.0}
@@ -59,7 +59,7 @@ services:
       TravelAssistant__Model: ${TRAVEL_ASSISTANT_MODEL:-gemini-3.5-flash-lite}
       TravelAssistant__FallbackModel: ${TRAVEL_ASSISTANT_FALLBACK_MODEL:-gemini-flash-lite-latest}
       TravelAssistant__MaxGeminiRequestsPerTurn: ${TRAVEL_ASSISTANT_MAX_GEMINI_REQUESTS:-6}
-      TravelAssistant__EnableVoice: ${TRAVEL_ASSISTANT_ENABLE_VOICE:-false}
+      TravelAssistant__EnableVoice: ${TRAVEL_ASSISTANT_ENABLE_VOICE:-true}
       TravelAssistant__ApiKey: ${TRAVEL_ASSISTANT_API_KEY:-}
       TravelAssistant__SpeechProvider: ${TRAVEL_ASSISTANT_SPEECH_PROVIDER:-}
       TravelAssistant__SpeechApiKey: ${TRAVEL_ASSISTANT_SPEECH_API_KEY:-}
