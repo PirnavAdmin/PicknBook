@@ -1697,6 +1697,43 @@ export default function BusSearchResults() {
     }
   };
 
+  const autoSelectedBusRef = useRef("");
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const selectBusKey = (params.get("selectBus") || "").trim();
+    const selectBusName = (params.get("selectBusName") || "").trim().toLowerCase();
+    const selectBusDep = (params.get("selectBusDep") || "").trim();
+    const selectionRef = (params.get("selectionRef") || "").trim();
+    const compositeKey = `${selectBusKey}|${selectBusName}|${selectBusDep}|${selectionRef}`;
+    if (!selectBusKey && !selectBusName && !selectionRef) return;
+    if (isLoadingBuses || !Array.isArray(apiBuses) || apiBuses.length === 0) return;
+    if (autoSelectedBusRef.current === compositeKey) return;
+
+    const match =
+      (selectBusKey &&
+        apiBuses.find((b) => String(b.ResultIndex || b.resultIndex || b.id || "") === selectBusKey)) ||
+      (selectBusName &&
+        apiBuses.find(
+          (b) =>
+            String(b.operatorName || b.TravelName || "").toLowerCase().includes(selectBusName) &&
+            (!selectBusDep || String(b.departureTime || b.DepartureTime || "").includes(selectBusDep.slice(0, 16)))
+        )) ||
+      (selectBusName &&
+        apiBuses.find((b) => String(b.operatorName || b.TravelName || "").toLowerCase().includes(selectBusName)));
+
+    const fallbackIndexMatch =
+      !match && /^bus_(\d+)$/i.test(selectionRef)
+        ? apiBuses[Math.max(0, Number(selectionRef.replace(/^bus_/i, "")) - 1)]
+        : null;
+    const resolvedBus = match || fallbackIndexMatch;
+
+    if (resolvedBus && resolvedBus.availableSeats > 0) {
+      autoSelectedBusRef.current = compositeKey;
+      openBooking(resolvedBus);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBuses, isLoadingBuses, location.search]);
+
   const subtractMinutes = (timeStr, mins) => {
     try {
       const parts = timeStr.split(" ");

@@ -260,3 +260,150 @@ export async function trackTravelAssistantClick({
     // Non-blocking analytics
   }
 }
+
+export async function fetchNearbyPlaces({
+  destination,
+  latitude,
+  longitude,
+  category = "all",
+  radiusKm = 10,
+  signal = null,
+}) {
+  const response = await fetchWithTimeout(
+    toApiUrl("/api/public/travel-assistant/nearby-places"),
+    {
+      method: "POST",
+      headers: buildHeaders(),
+      credentials: "include",
+      body: JSON.stringify({
+        destination: destination || null,
+        latitude: latitude ?? null,
+        longitude: longitude ?? null,
+        category,
+        radiusKm,
+      }),
+    },
+    20000,
+    signal
+  );
+  captureGuestToken(response);
+  const payload = await readResponsePayload(response);
+  if (!response.ok) {
+    throw buildApiError(response, payload, "Could not load nearby places.");
+  }
+  return payload;
+}
+
+export async function validateTravelCoupon({ couponCode, serviceType = "bus", totalAmount = 1000 }) {
+  const response = await fetchWithTimeout(
+    toApiUrl("/api/public/travel-assistant/validate-coupon"),
+    {
+      method: "POST",
+      headers: buildHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ couponCode, serviceType, totalAmount }),
+    },
+    15000
+  );
+  captureGuestToken(response);
+  const payload = await readResponsePayload(response);
+  if (!response.ok) {
+    throw buildApiError(response, payload, "Failed to validate coupon.");
+  }
+  return payload;
+}
+
+export async function fetchMyBookingsHistory({ type = "all", status = "all", q = "" } = {}) {
+  const queryType = type && type !== "all" ? `?type=${encodeURIComponent(type)}` : "";
+  const response = await fetchWithTimeout(
+    toApiUrl(`/api/bookings/history${queryType}`),
+    {
+      method: "GET",
+      headers: buildHeaders(),
+      credentials: "include",
+    },
+    15000
+  );
+  const rawList = await readResponsePayload(response);
+  if (!response.ok) {
+    throw buildApiError(response, rawList, "Sign in to load your booking history.");
+  }
+
+  const items = Array.isArray(rawList) ? rawList : [];
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const mapped = items.map((b) => {
+    const tLower = String(b.tripType || b.TripType || "Bus").toLowerCase();
+    const rawStatus = String(b.status || b.Status || "Confirmed");
+    const stLower = rawStatus.toLowerCase();
+    const dateStr = String(b.date || b.Date || "");
+    const categoryStatus = stLower.includes("cancel")
+      ? "Cancelled"
+      : stLower.includes("fail")
+        ? "Payment Failed"
+        : stLower.includes("pend")
+          ? "Pending"
+          : dateStr === todayStr
+            ? "Today"
+            : dateStr > todayStr
+              ? "Upcoming"
+              : "Completed";
+
+    const manageRoute =
+      tLower === "bus"
+        ? "/dashboard/bus-bookings"
+        : tLower === "hotel"
+          ? "/dashboard/hotel-bookings"
+          : "/dashboard/flight-bookings";
+
+    return {
+      bookingId: b.bookingId ?? b.BookingId,
+      bookingType: b.tripType || b.TripType || "Bus",
+      bookingReference: b.bookingReference || b.BookingReference || "",
+      routeOrTitle: b.to ? `${b.from} → ${b.to}` : b.from || "",
+      subtitle: b.note || b.Note || "",
+      fromLocation: b.from || b.From || "",
+      toLocation: b.to || b.To || "",
+      travelDateFormatted: dateStr,
+      travelTime: b.time || b.Time || "",
+      rawStatus,
+      categoryStatus,
+      isToday: categoryStatus === "Today",
+      isUpcoming: categoryStatus === "Upcoming",
+      isCompleted: categoryStatus === "Completed",
+      isCancelled: categoryStatus === "Cancelled",
+      manageRoute,
+      cancelRoute: tLower === "bus" ? "/dashboard/bus-cancel" : tLower === "flight" ? "/dashboard/flight-cancel" : manageRoute,
+    };
+  });
+
+  const qLower = String(q || "").trim().toLowerCase();
+  const filtered = mapped.filter((item) => {
+    if (status && status !== "all") {
+      if (status === "cancellation_eligible") {
+        if (!item.isUpcoming && !item.isToday) return false;
+      } else if (item.categoryStatus.toLowerCase() !== status.toLowerCase()) {
+        return false;
+      }
+    }
+    if (qLower) {
+      const hay = `${item.bookingReference} ${item.routeOrTitle} ${item.subtitle}`.toLowerCase();
+      if (!hay.includes(qLower)) return false;
+    }
+    return true;
+  });
+
+  return {
+    bookings: filtered,
+    summary: {
+      totalBookings: mapped.length,
+      upcomingCount: mapped.filter((x) => x.isUpcoming).length,
+      completedCount: mapped.filter((x) => x.isCompleted).length,
+      todayCount: mapped.filter((x) => x.isToday).length,
+      cancelledCount: mapped.filter((x) => x.isCancelled).length,
+      busCount: mapped.filter((x) => String(x.bookingType).toLowerCase() === "bus").length,
+      flightCount: mapped.filter((x) => String(x.bookingType).toLowerCase() === "flight").length,
+      hotelCount: mapped.filter((x) => String(x.bookingType).toLowerCase() === "hotel").length,
+      cancellationEligibleCount: mapped.filter((x) => x.isUpcoming || x.isToday).length,
+    },
+  };
+}

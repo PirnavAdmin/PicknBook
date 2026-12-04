@@ -2496,8 +2496,48 @@ export default function FlightSearchResults() {
     }
   };
 
+  const autoSelectedFlightRef = useRef("");
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const selectFlightKey = (params.get("selectFlight") || "").trim();
+    const selectFlightNo = (params.get("selectFlightNo") || "").trim().toLowerCase();
+    const selectFlightDep = (params.get("selectFlightDep") || "").trim();
+    const selectionRef = (params.get("selectionRef") || "").trim();
+    const compositeKey = `${selectFlightKey}|${selectFlightNo}|${selectFlightDep}|${selectionRef}`;
+    if (!selectFlightKey && !selectFlightNo && !selectionRef) return;
 
+    const flatFlights = Array.isArray(apiFlights?.[0]) ? apiFlights[0] : apiFlights;
+    if (isLoadingFlights || !Array.isArray(flatFlights) || flatFlights.length === 0) return;
+    if (autoSelectedFlightRef.current === compositeKey) return;
 
+    const match =
+      (selectFlightKey &&
+        flatFlights.find(
+          (f) =>
+            String(f.resultIndex || f.ResultIndex || f.id || "") === selectFlightKey ||
+            (Array.isArray(f.fareOptions) && f.fareOptions.some((fo) => String(fo.resultIndex || "") === selectFlightKey))
+        )) ||
+      (selectFlightNo &&
+        flatFlights.find(
+          (f) =>
+            String(f.flightNumber || "").toLowerCase().includes(selectFlightNo) &&
+            (!selectFlightDep || String(f.departureTime || "").includes(selectFlightDep.slice(0, 16)))
+        )) ||
+      (selectFlightNo &&
+        flatFlights.find((f) => String(f.flightNumber || "").toLowerCase().includes(selectFlightNo)));
+
+    const fallbackIndexMatch =
+      !match && /^flt_(\d+)$/i.test(selectionRef)
+        ? flatFlights[Math.max(0, Number(selectionRef.replace(/^flt_/i, "")) - 1)]
+        : null;
+    const resolvedFlight = match || fallbackIndexMatch;
+
+    if (resolvedFlight) {
+      autoSelectedFlightRef.current = compositeKey;
+      handleFinalizeFlightSelection(resolvedFlight);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiFlights, isLoadingFlights, location.search]);
 
   // returnFlightOverride: when provided, skips reading stale selectedReturnFlightId state.
   // This is the production-safe approach: pass the just-clicked return flight object

@@ -29,6 +29,13 @@ const ALLOWED_EXACT_ROUTES = new Set([
   "/fetch-ticket",
   "/print-ticket",
   "/web-checkin",
+  "/ask-ai",
+  "/assistant",
+  "/bus/seats",
+  "/bus/seat-selection",
+  "/flight/seats",
+  "/flight/seat-selection",
+  "/login",
   "/contact-us",
   "/contact",
   "/about-us",
@@ -38,10 +45,15 @@ const ALLOWED_EXACT_ROUTES = new Set([
   "/notifications",
   "/dashboard",
   "/dashboard/flight-bookings",
+  "/dashboard/flight-cancel",
   "/dashboard/bus-bookings",
+  "/dashboard/bus-cancel",
   "/dashboard/hotel-bookings",
   "/dashboard/fetch-ticket",
   "/dashboard/web-checkin",
+  "/dashboard/wallet",
+  "/dashboard/account-statement",
+  "/dashboard/traveler-list",
 ]);
 
 export const TRAVEL_ASSISTANT_LANGUAGES = [
@@ -131,6 +143,19 @@ export function isSafeTravelAssistantRoute(rawPath) {
   const rawBase = value.split("?")[0].split("#")[0];
   const decBase = decoded.split("?")[0].split("#")[0];
   return isApprovedPickNBookPath(rawBase) && isApprovedPickNBookPath(decBase);
+}
+
+export function isSafeExternalMapUrl(rawUrl) {
+  const val = String(rawUrl || "").trim();
+  if (!val) return false;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === "www.google.com" || host === "google.com" || host === "maps.google.com";
+  } catch {
+    return false;
+  }
 }
 
 export function buildTravelAssistantStorageKey(identityKey) {

@@ -18,6 +18,7 @@ import BookingConfirmationPage from "./pages/booking/BookingConfirmationPage";
 import Topbar from "./components/layout/Topbar";
 import SiteFooter from "./components/layout/SiteFooter";
 import TravelAssistantWidget from "./components/TravelAssistant/TravelAssistantWidget";
+import TravelAssistantPage from "./pages/public/TravelAssistantPage";
 import { shouldDisplayFooter } from "./utils/footerVisibility";
 import AuthPage from "./pages/auth/AuthPage";
 import HomePage from "./pages/public/HomePage";
@@ -470,6 +471,8 @@ function AppContent() {
         <Route path="/web-checkin" element={<BookingRouteWrapper element={<WebCheckinPage />} />} />
         <Route path="/fetch-ticket" element={<BookingRouteWrapper element={<FetchTicket />} />} />
         <Route path="/print-ticket" element={<BookingRouteWrapper element={<PrintTicketPage />} />} />
+        <Route path="/ask-ai" element={<TravelAssistantPage />} />
+        <Route path="/assistant" element={<TravelAssistantPage />} />
 
         {/* Flight search & checkout variants */}
         <Route path="/search/flights" element={<BookingRouteWrapper element={<FlightSearchResults />} />} />

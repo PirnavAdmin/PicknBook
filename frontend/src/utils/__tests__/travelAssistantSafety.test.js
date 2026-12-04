@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   buildTravelAssistantStorageKey,
+  isSafeExternalMapUrl,
   isSafeTravelAssistantRoute,
   shouldDisplayTravelAssistant,
 } from "../travelAssistantSafety.js";
@@ -37,6 +38,11 @@ assert.equal(isSafeTravelAssistantRoute("/search/buses/..%2fadmin"), false);
 assert.equal(isSafeTravelAssistantRoute("/search/buses\r\nX-Inject:1"), false);
 assert.equal(isSafeTravelAssistantRoute("/unknown-unlisted-page"), false);
 assert.equal(isSafeTravelAssistantRoute("/search/%ZZ"), false);
+assert.equal(isSafeTravelAssistantRoute("/ask-ai"), true);
+assert.equal(isSafeTravelAssistantRoute("/dashboard/bus-cancel"), true);
+assert.equal(isSafeExternalMapUrl("https://www.google.com/maps/dir/?api=1&destination=12.3,76.6"), true);
+assert.equal(isSafeExternalMapUrl("https://evil.example.com/maps"), false);
+assert.equal(isSafeExternalMapUrl("javascript:alert(1)"), false);
 
 assert.notEqual(buildTravelAssistantStorageKey("guest"), buildTravelAssistantStorageKey("user_10"));
 console.log("ALL TRAVEL ASSISTANT V2 FRONTEND SAFETY TESTS PASSED!");

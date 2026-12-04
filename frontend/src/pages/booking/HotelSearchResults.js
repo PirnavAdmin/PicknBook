@@ -1,5 +1,5 @@
 /* eslint-disable */
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   BedDouble,
   Building2,
@@ -968,7 +968,41 @@ export default function HotelSearchResults() {
     const searchString = buildPassengerDetailsQuery(hotel, "", nextState.searchContext);
     navigate(`/hotel/passenger-details${searchString}`, { state: nextState });
   };
- 
+
+  const autoSelectedHotelRef = useRef("");
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const selectHotelKey = (params.get("selectHotel") || "").trim();
+    const selectHotelName = (params.get("selectHotelName") || "").trim().toLowerCase();
+    const selectionRef = (params.get("selectionRef") || "").trim();
+    const compositeKey = `${selectHotelKey}|${selectHotelName}|${selectionRef}`;
+    if (!selectHotelKey && !selectHotelName && !selectionRef) return;
+    if (loading || !Array.isArray(hotels) || hotels.length === 0) return;
+    if (autoSelectedHotelRef.current === compositeKey) return;
+
+    const match =
+      (selectHotelKey &&
+        hotels.find(
+          (h) =>
+            String(h.hotelId || h.ResultIndex || h.HotelCode || "") === selectHotelKey ||
+            String(h.ResultIndex || "") === selectHotelKey
+        )) ||
+      (selectHotelName &&
+        hotels.find((h) => String(h.name || h.HotelName || "").toLowerCase().includes(selectHotelName)));
+
+    const fallbackIndexMatch =
+      !match && /^htl_(\d+)$/i.test(selectionRef)
+        ? hotels[Math.max(0, Number(selectionRef.replace(/^htl_/i, "")) - 1)]
+        : null;
+    const resolvedHotel = match || fallbackIndexMatch;
+
+    if (resolvedHotel) {
+      autoSelectedHotelRef.current = compositeKey;
+      handleSelectHotel(resolvedHotel);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hotels, loading, location.search]);
+
   const renderLoadingCard = (index) => (
     <article className="hotel-stay-card hotel-stay-card--skeleton" key={`skeleton-${index}`}>
       <div className="hotel-stay-media" />
